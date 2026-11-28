@@ -1,0 +1,7 @@
+# dashboard image only (no scikit-learn, isotree or shap); versions match requirements.txt
+numpy==2.1.3
+pandas==2.2.3
+streamlit==1.66.1
+# Blob Storage backend (TRIAGE_STORE=blob), managed identity
+azure-identity==1.27.0
+azure-storage-blob==12.31.1

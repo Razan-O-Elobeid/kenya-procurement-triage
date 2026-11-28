@@ -19,11 +19,11 @@ INPUT_LABELS = {
 
 
 def label(name):
-    """Label for an input; the raw name for anything unexpected (never guessed)."""
-    for prefix in ("num__", "cat__", "bin__", "remainder__"):
-        if name.startswith(prefix):
-            name = name[len(prefix):]
-    return INPUT_LABELS.get(name, name)
+    """Label for an input; the raw name for anything unexpected (never guessed).
+    Transformed names carry the pipeline step as a prefix (flags__above_p99, history__...); only the
+    displayed text changes, never the name itself."""
+    base = name.split("__", 1)[1] if "__" in name else name
+    return INPUT_LABELS.get(base, name)
 
 
 MODEL_NAMES = {"if": "Isolation Forest 400 / 256 (baseline)", "eif": "Extended Isolation Forest 400 / 256 / ndim 2",
@@ -43,6 +43,7 @@ LIMITATIONS = """
   (precision about 0.99), but about a third of same-business name variants are not merged (recall about
   0.69 on candidate pairs), which can split a supplier's history and understate its concentration.
   The effect on rankings has not been quantified.
-- **Reviews** are stored in an append-only log (enforced by database rules, not cryptographically
-  tamper-proof). Reviews are not labels and never change scores.
+- **Reviews** are stored as append-only events in a JSON-lines record. The application only ever adds
+  events; it is not cryptographically tamper-proof, and someone with access to the storage could edit it.
+  Reviews are not labels and never change scores.
 """

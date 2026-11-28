@@ -1,10 +1,52 @@
-# local auditor dashboard settings
+# ProcureLens settings. Colours are Streamlit theme options, not custom CSS.
 [server]
-address = "localhost"     # only this computer can open the app, not others on the same network
+address = "localhost"     # only this computer can open the app; the container overrides this
 showEmailPrompt = false
+maxUploadSize = 1         # MB; the import also checks 1 MB and 500 rows itself
 
 [browser]
 gatherUsageStats = false  # no usage statistics sent to Streamlit
 
 [client]
 toolbarMode = "viewer"    # hides the Deploy button and developer options
+
+[theme]
+base = "light"
+primaryColor = "#287D6C"            # muted teal: buttons, focus
+backgroundColor = "#F5F7F8"         # soft grey page
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#243447"               # dark slate
+linkColor = "#1F6657"
+borderColor = "#D5DDE0"
+showWidgetBorder = true
+baseRadius = "0.4rem"
+font = "sans-serif"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+headingFontSizes = ["2.25rem", "1.6rem", "1.3rem", "1.1rem", "1rem", "0.9rem"]
+dataframeHeaderBackgroundColor = "#E6EEEC"
+dataframeHeaderTextColor = "#123C35"
+chartCategoricalColors = ["#287D6C", "#D97706", "#243447", "#B91C1C", "#7A8A99"]
+# badges: amber for prioritised, red for escalated, teal for cleared, slate blue for in progress.
+# Badge text uses the darker text colours so it stays readable (amber text on white is too faint).
+orangeColor = "#D97706"
+orangeBackgroundColor = "#FEF3C7"
+orangeTextColor = "#92400E"
+redColor = "#B91C1C"
+redBackgroundColor = "#FDE8E8"
+redTextColor = "#9B1C1C"
+greenColor = "#287D6C"
+greenBackgroundColor = "#E3F1EE"
+greenTextColor = "#123C35"
+blueColor = "#356A9A"                # steel blue: information and in-progress status
+blueBackgroundColor = "#E6EEF6"
+blueTextColor = "#24507A"
+grayColor = "#6B7A88"
+grayBackgroundColor = "#ECEFF1"
+grayTextColor = "#3A4756"
+
+[theme.sidebar]
+backgroundColor = "#123C35"         # deep forest green
+secondaryBackgroundColor = "#1B4A42"
+textColor = "#FFFFFF"
+primaryColor = "#287D6C"
+borderColor = "#2E5E55"

@@ -13,8 +13,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from model_evaluation.fold5 import rank_desc
-
 FILES = ["contracts.csv.gz", "explanations.csv.gz", "buyers.csv.gz", "categories.csv.gz"]
 DISPLAY = ["ocid", "buyer_id", "buyer_name", "supplier_name", "tender_title", "tender_mainProcurementCategory",
            "tender_procurementMethod", "value_amount", "value_currency", "tender_tenderPeriod_endDate",
@@ -43,6 +41,7 @@ def ecdf(ref, x):
 
 def contract_table(F, supplier_resolved, scores, train_scores, thresholds):
     """Display fields, indicators and per-model score, rank, training percentile and flag."""
+    from model_evaluation.fold5 import rank_desc  # builder only; the app does not need sklearn
     t = F[[c for c in DISPLAY if c in F.columns]].copy()
     t.insert(0, "row_id", np.arange(len(F)))
     t["supplier_resolved"] = np.asarray(supplier_resolved, dtype=object)

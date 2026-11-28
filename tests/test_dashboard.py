@@ -31,6 +31,8 @@ def frame(n, start):
         "n_prior_awards": rng.integers(0, 50, n), "is_signed_pre_closure": 0, "zero_value_award": 0, "above_p99": 0,
         "below_p1": 0, "is_terminated": 0, "supplier_missing": 0, "signing_date_missing": 0, "R": rng.random(n)})
 Ftr, Fva = frame(40, 0), frame(30, 100)
+for F in (Ftr, Fva):  # keep days and the early-signing flag consistent with the fixture dates
+    F["days_to_signing"], F["is_signed_pre_closure"] = 31.0, 0
 names = ["value_amount", "days_to_signing", "above_p99"]
 s_va, s_tr = {"if": rng.random(30), "eif": rng.random(30)}, {"if": rng.random(40), "eif": rng.random(40)}
 thr = {m: float(np.quantile(s, 0.95)) for m, s in s_tr.items()}
@@ -117,34 +119,40 @@ with tempfile.TemporaryDirectory() as tmp:
     results.append(ok(len(T["contracts"]) == 30 and set(m2["files"]) == {"contracts.csv.gz", "explanations.csv.gz",
                       "buyers.csv.gz", "categories.csv.gz"}, "bundle round trip with file hashes"))
 
-    # 6 the app runs headless on this bundle, read-only on the bundle files
+    # 6 the app runs headless on this bundle, read-only on the bundle files.
+    # Historical pages are read-only; review-form checks live in tests/test_dashboard_auditor.py.
     from streamlit.testing.v1 import AppTest
     os.environ["TRIAGE_BUNDLE"] = str(out)
-    os.environ["TRIAGE_REVIEW_DB"] = str(pathlib.Path(tmp) / "reviews.sqlite")
+    os.environ["TRIAGE_WORKSPACE_DIR"] = str(pathlib.Path(tmp) / "workspace")
+    for k in ("TRIAGE_API_URL", "TRIAGE_API_KEY", "TRIAGE_DASHBOARD_PASSPHRASE"):
+        os.environ.pop(k, None)
+    os.environ["TRIAGE_MODE"] = "research"  # the research pages are shown only in this mode
     before = {p.name: p.stat().st_mtime_ns for p in out.iterdir()}
     at = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=60).run()
+    results.append(ok(not at.exception and any("No contracts yet" in h.value for h in at.subheader),
+                      "app opens on the empty review queue"))
+    at.button(key="nav_hist").click().run()
     results.append(ok(not at.exception and any("Development data" in w.value for w in at.warning),
-                      "queue page loads with the development banner"))
-    at.radio(key="page").set_value("Contract").run()
+                      "historical cases page loads with the development banner"))
     with_attr = [int(x) for x in rows["row_id"]]
-    at.session_state["row_id"] = with_attr[0]
+    at.session_state["hist_row"] = with_attr[0]
+    at.session_state["page"] = "hist_case"
     at.run()
     md = " ".join(m.value for m in at.markdown)
-    results.append(ok(not at.exception and "the anomaly score" in md, "contract page shows validated attributions"))
-    at.text_input(key="reviewer").input("RO"); at.selectbox(key="review_status").set_value("escalated")
-    at.button(key="add_review").click().run()
-    results.append(ok(not at.exception and len(read_reviews(os.environ["TRIAGE_REVIEW_DB"])) == 1,
-                      "review form appends one row"))
+    results.append(ok(not at.exception and "the anomaly score" in md, "historical case shows validated attributions"))
+    results.append(ok(not any(str(b.key).startswith("add_review") for b in at.button) and len(at.text_area) == 0,
+                      "historical case has no review form (read-only)"))
     at.selectbox(key="model").set_value("eif").run()
     results.append(ok(not at.exception and any("No validated attribution" in i.value for i in at.info),
                       "model without validated explanations: message, no attributions"))
-    for p in ("Review log", "About"):
-        at.radio(key="page").set_value(p).run()
-        results.append(ok(not at.exception, f"{p} page loads"))
+    for key, name in (("nav_compare", "Model comparison"), ("nav_about", "About")):
+        at.button(key=key).click().run()
+        results.append(ok(not at.exception, f"{name} page loads"))
     after = {p.name: p.stat().st_mtime_ns for p in out.iterdir()}
     results.append(ok(before == after, "bundle files untouched by the app"))
     (out / "contracts.csv.gz").write_bytes(b"tampered")
     at2 = AppTest.from_file(str(ROOT / "dashboard" / "app.py"), default_timeout=60).run()
+    at2.button(key="nav_hist").click().run()
     results.append(ok(any("does not match its hash" in e.value for e in at2.error), "edited bundle file refused by the app"))
 
 # 7 face-validity sheet: ties to the earlier position, union without duplicates

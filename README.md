@@ -1,19 +1,23 @@
 # An Explainable Risk-Triage System for Public Procurement Oversight in Kenya
 
-An explainable AI system that ranks Kenyan government contracts by integrity risk and presents them to auditors as a prioritized review queue. Addresses UN SDG 16: Peace, Justice and Strong Institutions.
+An explainable AI system that ranks Kenyan government contracts by integrity risk and presents them to auditors as a prioritised review queue. Addresses UN SDG 16: Peace, Justice and Strong Institutions.
 
-**Status.** Both project phases are complete. **Phase 1** audited the raw data and designed the preprocessing strategy. **Phase 2** implemented that strategy as a tested, leakage-controlled scikit-learn pipeline and audited every Phase 1 decision against the real data. This README contains both phases in full; `phase1_strategy/Phase1_Strategy_Report.pdf` and `phase2_implementation/Phase2_Implementation_Report.pdf` present the same work in report form.
+**Status (November 2026).** The research work is complete and frozen. Phase 1 audited the raw data and designed the preprocessing strategy. Phase 2 implemented it as a tested, leakage-controlled pipeline. Model evaluation then compared anomaly detectors under a pre-registered protocol, froze the selected model on 19 Nov 2026 (`737d16d`) and ran the held-out evaluation once. The frozen model is served through an authenticated scoring API in a Docker image, and an auditor dashboard, ProcureLens, uses it. Cloud hosting details are added in [Deployment](#deployment) once verified.
+
+**What this system is not.** It ranks contracts for human review. It does not detect, prove or label corruption, and no score is a finding against any buyer or supplier.
 
 ## Contents
 
-1. [Problem Statement](#problem-statement)
-2. [Task Type and Target](#task-type-and-target)
-3. **Phase 1: Data Audit and Preprocessing Strategy**
+1. [At a Glance](#at-a-glance)
+2. [Problem Statement](#problem-statement)
+3. [Task Type and Target](#task-type-and-target)
+4. [Data Provenance and Responsible Use](#data-provenance-and-responsible-use)
+5. **Phase 1: Data Audit and Preprocessing Strategy**
    - [Data Overview](#phase-1-data-overview)
    - [Preprocessing Strategy](#phase-1-preprocessing-strategy)
    - [Decision Log](#phase-1-decision-log)
    - [Strategy Tracking](#phase-1-strategy-tracking)
-4. **Phase 2: Implementation and Validation**
+6. **Phase 2: Implementation and Validation**
    - [Overview](#phase-2-overview)
    - [Data and Split](#phase-2-data-and-split)
    - [Missingness](#phase-2-missingness)
@@ -28,9 +32,41 @@ An explainable AI system that ranks Kenyan government contracts by integrity ris
    - [Model Tuning and Validation](#phase-2-model-tuning-and-validation)
    - [Decision Log](#phase-2-decision-log)
    - [Limitations and Next Steps](#phase-2-limitations-and-next-steps)
-5. [Repository Structure](#repository-structure)
-6. [How to Reproduce](#how-to-reproduce)
-7. [References](#references)
+7. **Model Evaluation and Selection**
+   - [Protocol](#model-evaluation-protocol)
+   - [Selection and Freeze](#model-selection-and-freeze)
+   - [Final Held-Out Evaluation](#final-held-out-evaluation)
+   - [Explanations](#explanations)
+8. **System**
+   - [Architecture](#system-architecture)
+   - [Data Integrity Check: Contract Identity](#data-integrity-check-contract-identity)
+   - [Serving the Frozen Model](#serving-the-frozen-model)
+   - [Scoring API](#scoring-api)
+   - [Docker Image and Latency](#docker-image-and-latency)
+   - [Auditor Dashboard](#auditor-dashboard)
+   - [Deployment](#deployment)
+   - [System Limitations](#system-limitations)
+9. [Repository Structure](#repository-structure)
+10. [How to Reproduce](#how-to-reproduce)
+11. [References](#references)
+
+---
+
+## At a Glance
+
+| Item | Value |
+| --- | --- |
+| Data | Kenya PPRA OCDS release, publication 147 [1]; 109,163 awarded contracts after merging |
+| Split | Training 2018 to 2023 (72,585 contracts); held-out test 2024 to Aug 2026 (36,399) |
+| Task | Unsupervised risk ranking; no corruption labels exist |
+| Outputs | EIF ranking (deployed), IF ranking (comparison), and R(c) as an itemised red-flag scorecard |
+| Deployed model | Extended Isolation Forest [13], via `isotree` [15], 400 trees, sample size 256, `ndim` 2, seed 0 |
+| Comparison model | Isolation Forest [7], 400 trees, `max_samples` 256, seed 0 (the Phase 2 baseline) |
+| Flagging rule | 95th percentile of each model's training-period scores, fixed before the test period was scored |
+| Held-out result | EIF and IF practically tied: primary synthetic recall 0.446 against 0.443 |
+| Explanations | Validated SHAP attributions [14] for every flagged test contract of both models |
+| Serving | FastAPI scoring API in Docker; single contract p50 134.7 ms (local, 1 CPU, 2 GB) |
+| Interface | ProcureLens, a Streamlit auditor dashboard with a review workspace and a read-only research area |
 
 ---
 
@@ -56,11 +92,35 @@ R(c) = \frac{\sum_{k \in A(c)} w_k \, f_k(c)}{\sum_{k \in A(c)} w_k}
 
 where $`A(c)`$ is the set of indicators computable for contract $`c`$. Equal weights are the default.
 
-Two components produce the ranking. A **rule-based composite index** $`R(c)`$ supplies transparent, literature-grounded signals and is the primary output. An **Isolation Forest** [7] complements it by detecting contracts that are unusual in the combination of their features, even where no single flag is extreme.
+Two components produce the ranking. A **rule-based composite index** $`R(c)`$ supplies transparent, literature-grounded signals and was planned as the primary output. An **Isolation Forest** [7] complements it by detecting contracts that are unusual in the combination of their features, even where no single flag is extreme.
 
 - **Sample size ($`N`$):** 277,325 merged rows; the 109,163 awarded contracts form the scoring unit
 - **Feature count ($`P`$):** 23 raw columns in the merged working table
 - **Target ($`Y`$):** $`R(c) \in [0, 1]`$, the average of the available red-flag indicators
+
+> **Update (November 2026).** The roles changed after model evaluation. The deployed **Extended Isolation Forest** produces the review ranking, with the Isolation Forest kept as a comparison model. $`R(c)`$ is shown as an **itemised red-flag scorecard**, not as the ranking: its top 5% changes considerably under different indicator weights (see [Model Evaluation Protocol](#model-evaluation-protocol)). The text above records the original design.
+
+---
+
+
+## Data Provenance and Responsible Use
+
+### Source and Access
+
+- **Source:** Kenya Public Procurement Regulatory Authority (PPRA), published through the Open Contracting Partnership Data Registry, publication 147 [1], in the Open Contracting Data Standard 1.1 [2].
+- **Licence:** the registry lists no explicit licence. Phase 1 recorded the data as open government data under Executive Order No. 2 of 2018. Permission from the publisher for redistribution has **not** been verified. The teaching team has approved a private, credential-protected Azure deployment for the coursework (see [Deployment](#deployment)).
+- **Use in this project:** course work for 04-652 AI System Design and review by authorised evaluators only.
+- **What the repository holds:** code, documentation, aggregate results, figures and small hand-labelled samples. It does not hold the raw release, the processed tables, the ranked contract lists or the fitted model artefacts. Each user downloads the release from the registry (see [How to Reproduce](#how-to-reproduce)).
+- **`data/labels/`:** hand-labelled validation samples: supplier-name pairs for entity resolution, a single-bidding check and the face-validity review sheet. They contain fields copied from the public release, such as buyer and supplier names. They are kept because the reported validation results depend on them.
+- **Withdrawal:** any record or derived file will be removed on request from the data publisher or an affected party.
+
+### Responsible Use
+
+- **Review priority, not wrongdoing.** Red-flag indicators fire on legitimate contracts as well as irregular ones. A high score means a contract deserves a human look first.
+- **Data errors rank high.** In the face-validity review, 44 of 91 top-ranked records were coded as likely data errors. The system is as useful for finding data-quality problems as for finding risk.
+- **Named entities.** Buyers and suppliers in the release are real, named organisations. Scores and flags must not be published or shared as accusations.
+- **Human decision.** Every case status in the dashboard is set by a reviewer. The system never escalates or clears a contract on its own.
+- **Historical reference.** The model, preprocessing and thresholds were fitted on 2018 to 2023. Scores for new contracts are relative to that period. The system does not import PPRA data automatically, does not monitor procurement continuously and makes no claim about data freshness.
 
 ---
 
@@ -601,6 +661,8 @@ All 15 identical-core pairs and 14 of 15 fuzzy pairs were correct; exact binomia
 - Resolution changed $`f_4`$ by more than 0.01 for 1.2% of training and 1.8% of test contracts.
 - The resolver passes 23 synthetic tests, including leakage tests.
 
+> **Update (13 Nov 2026): expanded entity-resolution sample.** The recall of **0.895** above comes from the 59-pair Phase 2 held-out sample. A larger sample, drawn and committed before labelling (160 new pairs, 155 decidable, Option A not re-tuned), gave precision 0.993 and recall **0.634** on the new pairs alone, and precision **0.989** and recall **0.690** (95% interval 0.566 to 0.826) on all 214 decidable pairs combined. Precision is confirmed. Phase 2's recall estimate was optimistic: about a third of same-business candidate pairs are not merged, which can split a supplier's history and understate $`f_4`$. Lowering the threshold to 90 drops precision to 0.69, so it is not a remedy. Source: `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
+
 ---
 
 ## Phase 2: Single Bidding (f6)
@@ -794,7 +856,7 @@ Each Phase 1 plan against the Phase 2 execution and the evidence behind it.
 - $`f_6`$ could be verified for only 30% of sampled processes, all of them open tenders.
 - The test period ends in August 2026, so its final year is partial.
 
-**Next steps.**
+**Next steps** (as written for Phase 2; the EIF comparison and SHAP explanations were completed afterwards, see [Model Evaluation](#model-evaluation-protocol) and [Explanations](#explanations)).
 
 - Three sensitivity analyses: $`f_4`$ as a percentile score, clip-only days, and a buyer- or category-relative value feature.
 - A comparison of the Isolation Forest baseline with alternative anomaly detectors, beginning with the Extended Isolation Forest [13], under the same temporal validation and anomaly-injection framework.
@@ -803,89 +865,607 @@ Each Phase 1 plan against the Phase 2 execution and the evidence behind it.
 
 ---
 
+
+## Model Evaluation Protocol
+
+After Phase 2, new models were compared under a protocol committed before any of them ran (`model_evaluation/MODEL_EVALUATION_PROTOCOL.md`). Full results are in `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
+
+- **Validation:** five chronological folds inside the training period (2018 to 2023), seeds 0 and 1. The 2024 to 2026 test period was kept for one final evaluation of frozen choices.
+- **Seed stability:** Spearman correlation between the scores of seed 0 and seed 1 on each validation fold. Required to be at least 0.95.
+- **Synthetic injection recall:** copies of real contracts are distorted and the share flagged is measured. Two distortions define the primary metric: value multiplied by 50, and signing 200 days before the tender closed. Primary recall is their mean. Value multiplied by 5 is reported as a harder case.
+- **Per-type guard:** no distortion type may fall more than 0.05 below the baseline, so a gain in one type cannot hide a loss in another.
+- **Tie margin:** a model must lead on primary recall by more than 0.02 to rank above another.
+- **R(c) weight stability:** R(c) was recomputed under 200 random indicator weightings. Its top 5% changed considerably, so R(c) is presented as an itemised scorecard rather than a single ranking.
+- **Synthetic recall measures sensitivity to artificial distortions. It does not measure corruption detection.**
+
+Families compared: the Phase 2 Isolation Forest (frozen baseline), the Extended Isolation Forest (a grid of 18 settings plus an `ndim` 1 control) and reciprocal rank fusion (RRF) of R(c), IF and EIF. Two feature variants (buyer- or category-relative value; f4 as a percentile) were evaluated and not adopted. An autoencoder, Deep SVDD and a buyer-supplier graph model were deferred by a scope decision on 11 Nov and were not evaluated.
+
+---
+
+## Model Selection and Freeze
+
+Fold means on the training period (`model_evaluation/MODEL_SELECTION_FREEZE.md`):
+
+| Method | Stability | Value x 50 | Date | Value x 5 | Primary |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IF 400 / 256 (frozen baseline) | 0.9916 | 0.117 | 0.842 | 0.060 | 0.480 |
+| EIF 400 / 256 / ndim 2 | 0.9893 | 0.181 | 0.852 | 0.070 | 0.516 |
+| RRF (R(c), IF, EIF) | 0.9968 | 0.116 | 0.753 | 0.062 | 0.434 |
+
+- **EIF ranked above the baseline:** stability passed, the per-type guard passed, and primary recall led by 0.037. EIF led on primary and value recall in all five folds.
+- **RRF was not ranked above EIF:** its date recall was 0.089 below the baseline, which fails the guard. It was scored once at the final test for reporting only.
+- **Deployment targets:** both models fit on the full training period in under 4 s and explain a review set in well under 30 min. Both explanation methods passed the validation checks (see [Explanations](#explanations)).
+- **Decision:** deploy the EIF. Keep the IF in the dashboard as a comparison model. No threshold, feature or rule was changed by the selection.
+- **Freeze:** `model_evaluation/model_freeze.json`, committed at `737d16d` on 19 Nov 2026. The final evaluation script refuses to run unless that file is committed and unchanged.
+
+---
+
+## Final Held-Out Evaluation
+
+Run once on 19 Nov 2026 (13:44 to 14:00 UTC), on the 36,399 test-period contracts, with models refitted on the full training period, seed 0. It is for reporting only and changed no decision.
+
+**Integrity checks, all passed.** The frozen IF reproduced the Phase 2 test scores and its 1,131 flagged contracts before any new result was computed.
+
+| Model | Threshold (training P95) | Flagged | Share of test |
+| --- | ---: | ---: | ---: |
+| IF 400 / 256 | 0.5637 | 1,131 | 3.1% |
+| EIF 400 / 256 / ndim 2 (deployed) | 0.5440 | 1,295 | 3.6% |
+| RRF (reporting only) | 0.00088 | 844 | 2.3% |
+
+Injection recall at the test 95th percentile (5% flagged, comparable with validation):
+
+| Distortion | IF | EIF | RRF |
+| --- | ---: | ---: | ---: |
+| Value x 50 | 0.209 | 0.213 | 0.219 |
+| Signing 200 days early | 0.677 | 0.678 | 0.616 |
+| Value x 5 | 0.056 | 0.055 | 0.061 |
+| **Primary** | **0.443** | **0.446** | 0.418 |
+
+- **The validation advantage of EIF did not replicate.** At equal flagging rates the two models are practically tied (+0.003, inside the 0.02 margin). This is reported as an unfavourable result for the selection. The selection stands under the committed rules.
+- **Two comparisons, two purposes.** The table above is the research comparison at an equal review budget: each model flags its own top 5% of test contracts (the test-period 95th percentile), as in validation. Operational flagging is different: the service applies each model's frozen *training* threshold, which flags EIF 3.6% and IF 3.1% of test contracts, because test scores are lower than training scores. No operational threshold was recalibrated.
+- At the operational thresholds EIF has higher value x 50 recall (0.201 against 0.129), but it also flags 14.5% more contracts. Part of that gain reflects a larger review set, and the two effects were not separated.
+- Each recall figure has a sampling error of about 0.015 to 0.017 on its own (727 copies per type). That describes each figure separately. It is not a test of the paired difference between EIF and IF, and no significance test of that difference was run. The 0.003 gap is read against the pre-set 0.02 tie margin, not as a measured effect.
+- **Rank agreement:** Spearman 0.979 between IF and EIF over all contracts, but the flagged sets overlap with a Jaccard index of only 0.708. 414 of the 1,420 contracts flagged by either model are flagged by one alone, so the choice of model changes what auditors see. Both models are weakly related to R(c) (Spearman about 0.2).
+- **Drift:** test contracts score lower than training contracts for every method, so fewer than 5% cross the training thresholds. Thresholds were not recalibrated.
+- **Not fully blind:** the Phase 2 baseline's test results were known before this run. The baseline's configuration was not changed, but prior exposure means the comparison cannot be called blind, and an influence on design choices made after Phase 2 cannot be ruled out.
+
+**Face validity (descriptive only).** The project owner coded 91 top-ranked fold 5 validation records under a guide committed before coding: 44 likely data errors, 47 unexplained, 0 with a plausible legitimate reason, 0 with a publicly reported concern. These are provisional classifications, not confirmed errors or corruption labels, and they did not influence the model ranking.
+
+---
+
+## Explanations
+
+Each flagged contract carries SHAP attributions [14] showing which inputs pushed its anomaly score up or down.
+
+| | IF | EIF |
+| --- | --- | --- |
+| Method | TreeExplainer, interventional | Permutation SHAP, `max_evals` = 10 x (2d + 1) |
+| Background | 100 training rows, seed 0 | 100 training rows, seed 0 |
+| Additivity error (final run) | 3.5e-8 | 2.9e-15 |
+| Explained at the final test | 1,131 contracts in 15.4 s | 1,295 contracts in 14.5 min |
+
+Both methods passed the pre-registered checks on the training period: additivity, correct target, stability across backgrounds (EIF 0.917 against a 0.9 requirement, the smallest margin) and an exact repeat. Agreement between methods was measured on the IF, because the EIF has no exact reference method.
+
+- Explanations describe the model, not the contract's legality.
+- SHAP treats inputs as independent, which does not hold for several of these inputs.
+- **Attributions are computed offline for the frozen test-period bundle only.** The live API returns scores and the indicator scorecard, not SHAP values.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    A[Auditor browser] -->|HTTPS, passphrase| D[Dashboard<br/>Streamlit]
+    D -->|reads| H[(Frozen bundle<br/>2024 to 2026 scores<br/>and SHAP)]
+    D -->|reads and appends| W[(Workspace store<br/>cases and reviews)]
+    D -->|HTTPS, X-API-Key<br/>key kept server-side| S[Scoring API<br/>FastAPI]
+    E[Authorised evaluator] -->|HTTPS, X-API-Key| S
+    S -->|loads at start-up,<br/>SHA-256 checked| M[(Serving artefact<br/>fitted EIF and IF,<br/>preprocessing, history)]
+```
+
+- **Scoring API:** the only component that computes scores. It never fits, retrains or recalibrates anything.
+- **Dashboard:** never fits or scores by itself. Historical views read the frozen bundle; live scores come from the API.
+- **Secrets:** the API key and dashboard passphrase are read from the environment. They are never stored in the image, the repository or the logs.
+
+---
+
+## Data Integrity Check: Contract Identity
+
+A read-only audit (November 2026) checked how contracts can be identified before the dashboard's duplicate handling was built. It is a data check, not a model evaluation, and it changed no data, model or result. The script printed counts only and was run on the owner's machine; it is not part of the repository.
+
+**Frozen test-period table** (36,399 rows, all with unique `row_id`):
+
+| Check | Result |
+| --- | ---: |
+| Distinct fingerprints of the 9 scoring inputs | 35,951 |
+| Rows sharing identical scoring inputs with another row | 853, in 405 groups |
+| Distinct fingerprints of the 9 inputs plus `ocid` | 36,082 |
+| Rows sharing identical inputs and `ocid` | 605, in 288 groups |
+| Distinct OCIDs (none missing) | 30,513 |
+| Rows that share an OCID with another row | 8,937 |
+| OCIDs with several rows | 3,051 |
+| ... whose rows all have identical scoring inputs | 208 |
+| ... whose rows differ in at least one input | 2,843 |
+| Groups of identical inputs with different frozen EIF or IF scores | 0 |
+
+Within shared OCIDs, supplier names differ in 2,403, award values in 2,667 and signing dates in 728.
+
+**Raw release** (awards, award suppliers and contracts files): 109,163 award rows with 109,163 unique award ids across 91,547 OCIDs; no award id repeated or shared across OCIDs; every award has at most one supplier row (29,293 have none) and at most one contract row (21 have none). The joins in `src/data.py` therefore do not multiply rows, and no supplier or contract row joins to an award of another OCID.
+
+**What follows for the system:**
+
+- An OCID is not a contract identity: one OCID can hold several different awards. It is never used alone for duplicate checks.
+- Identical scoring inputs always gave identical frozen scores, so a frozen score can be compared with a live one when the inputs match exactly.
+- Identical inputs do not establish that two records are the same award. The dashboard says so and lets users separate such cases with `contract_ref`.
+- Three identities are kept apart: the scoring fingerprint (9 inputs), the workspace case key (fingerprint, `ocid`, `value_currency` and an optional `contract_ref`) and the frozen `row_id`, which is preserved for all 36,399 historical rows.
+- Limitation: the audit read CSV files with pandas defaults, which can turn some text into missing values. The dashboard reads uploaded files as text and follows the API's own rules instead.
+
+---
+
+## Serving the Frozen Model
+
+`serving/export_artifacts.py` refits the frozen IF and EIF on the training period exactly as the final evaluation did, then saves one artefact (`models/serving_bundle.joblib`, not tracked) with metadata in `models/serving_bundle.json` (tracked, no contract records). Artefact SHA-256: `2082c9f82531e44e04fa75ae43db9e275c783762c7992c2c6c20f12d1361cb87`.
+
+**Lookup history (corrected statement).** Supplier concentration (f4) and Benford deviation (f5) depend on a buyer's earlier awards. In the frozen final run, each test contract used **all awards with strictly earlier tender closing dates**, training awards and earlier test-period awards alike, with same-day awards excluded. The serving artefact therefore holds the 72,585 training awards plus the 36,399 test-period awards as lookup history. Ordering uses the event date (tender closing), not the date a record was published. An earlier note stating that serving history excludes 2024 to 2026 awards was wrong and is superseded by this one.
+
+**What stays fixed.** The fitted models, preprocessing, ECDF references for f3 and the percentiles, and both thresholds are those fitted on 2018 to 2023. Extending the history changes no fitted state; a content hash of the fitted state is checked before saving.
+
+**Scoring a new contract.** Each contract is scored on its own. Incoming rows receive negative indices so they can never collide with history rows, and contracts in the same request do not see each other.
+
+**Parity gates.** The export saves nothing unless all six gates pass:
+
+| Gate | Check |
+| --- | --- |
+| G1 | Split sizes |
+| G2 | Thresholds equal the frozen values exactly |
+| G3 | Training scores equal the official run |
+| G4 | Batch test scores, flags, percentiles and history features equal the official bundle |
+| G5 | One-contract-at-a-time scoring equals the bundle on a fixed sample |
+| G6 | The reloaded artefact repeats G5 bit for bit; fitted state and history unchanged |
+
+---
+
+## Scoring API
+
+`serving/api.py` (FastAPI) with the schema in `serving/schema.py`.
+
+| Route | Key required | Returns |
+| --- | --- | --- |
+| `GET /health` | no | `{"status": "ok"}` |
+| `GET /model` | yes | model configuration, thresholds, hashes and parity results; no records |
+| `POST /score` | yes | scores, percentiles, flags and the indicator scorecard for each contract |
+
+**Request.** A JSON object with a `contracts` list of 1 to 20 contracts:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `ocid` | text or null | echoed back, not used for scoring |
+| `buyer_id` | text or integer | required, read as text |
+| `buyer_name` | text | required, not blank |
+| `supplier_name` | text or null | null if not reported; blank text is kept |
+| `value_amount` | number | required, 0 or more |
+| `value_currency` | text or null | echoed only |
+| `tender_mainProcurementCategory` | text or null | must be a category the frozen pipeline knows |
+| `tender_procurementMethod` | text | must be a method the frozen pipeline knows |
+| `status` | text or null | required key, null if not reported |
+| `tender_tenderPeriod_endDate` | ISO 8601 date | from 2018-01-01; dates without a time zone are read as UTC |
+| `dateSigned` | ISO 8601 date or null | null if not reported |
+
+Unknown fields are rejected. Text is passed on exactly as sent: the frozen pipeline does its own name normalisation.
+
+**Field count.** The schema has **11 fields**. Nine are scoring inputs. `ocid` is echoed back and `value_currency` is accepted but not used, so neither affects the score. Earlier project notes referred to "10 fields": the nine scoring inputs plus `ocid`, as used by `serving/check_endpoint.py`. The dashboard's CSV template has the 11 API fields plus an optional `contract_ref`.
+
+**Response.** For each contract: `score_eif`, `pct_eif`, `flag_eif`, the same three for the IF, `R`, the indicators f1, f3, f4 and f5, `days_to_signing`, `method_level` and the binary flags. The reply also names the deployed and comparison models, the thresholds, a historical-reference note and the server's scoring time.
+
+**Safeguards.**
+
+- `X-API-Key` header, compared in constant time. Keys shorter than 16 characters stop the server at start-up.
+- POST requests need a `Content-Length` header (411) and a body of at most 64,000 bytes (413).
+- One scoring call at a time; the supplier-name cache is reset above 20,000 entries.
+- Errors never return a traceback, and schema validation messages do not repeat the submitted values. Some errors raised while preparing a contract can quote the offending value: for example, a non-numeric buyer id is reported as `Unable to parse string "EXAMPLE-01"`. Validation errors return status 422 as `{"detail": "invalid request", "errors": [{"field": "contracts.<i>.<name>", "message": "..."}]}`.
+- `/docs` and `/openapi.json` are switched off in hosted use (`TRIAGE_DOCS=0`).
+- The artefact's SHA-256 is checked against `serving_bundle.json` at start-up; the server exits on a mismatch.
+
+**Example request.** The key is read from the environment, never typed on the command line. The values below are synthetic.
+
+```bash
+curl -s https://<API_URL>/score \
+  -H "X-API-Key: $TRIAGE_API_KEY" -H "Content-Type: application/json" \
+  -d '{"contracts": [{"ocid": "demo-1", "buyer_id": "999999", "buyer_name": "Example County Government",
+       "supplier_name": "Example Supplies Ltd", "value_amount": 1250000, "value_currency": "KES",
+       "tender_mainProcurementCategory": "goods", "tender_procurementMethod": "open",
+       "status": "active", "tender_tenderPeriod_endDate": "2026-03-02T00:00:00Z",
+       "dateSigned": "2026-03-20T00:00:00Z"}]}'
+```
+
+The category and method values in this example (`goods`, `open`) are accepted by the running API: the same values are used by the built-in example CSV, which passed `python -m dashboard.check_example` on ARM64 and AMD64.
+
+---
+
+## Docker Image and Latency
+
+- Two-stage build on `python:3.13-slim-trixie`. Debian 13 provides GCC 14; GCC 12.2 in bookworm crashed compiling `isotree` on ARM64.
+- `isotree` is built from source with `DONT_SET_MARCH=1`, so the image does not depend on the build machine's CPU.
+- Runs as a non-root user (uid 10001). The build context is an allowlist (`.dockerignore`): no raw data, results, notebooks, tests or environment files reach the image.
+- The build fails if a shared library is missing or the models cannot score.
+- **Private image.** It contains the serving artefact, which holds lookup history derived from the PPRA release. It is pushed only to a private registry, never to a public one.
+
+**Verified on the owner's Mac:** API tests 66/66, serving core tests 38/38, schema acceptance of all 36,399 test-period contracts with 0 changed, HTTP checks 20/20, and ARM64 and AMD64 images each matching the official bundle on 50 of 50 contracts. Memory in use about 424 MiB.
+
+**AMD64 re-check (owner's Mac, emulated, 26 Nov 2026).** The existing AMD64 API image was used unchanged (image `907586593598`); it was not rebuilt. With port 8000 bound to localhost, `python -m serving.check_endpoint --url http://127.0.0.1:8000 --n 20` matched the official bundle on 20 of 20 contracts, features included. The first health request straight after start-up returned an empty reply; later checks returned HTTP 200 and the logs showed a normal start, so allow a short warm-up before checking.
+
+**Latency** (`benchmarks/latency_docker-arm64-1cpu-2gb.json`; Docker Desktop, ARM64, 1 CPU, 2 GB; sequential requests from one client):
+
+| Scenario | p50 | p95 | Failures |
+| --- | ---: | ---: | ---: |
+| One contract per request | 134.7 ms | 149.0 ms | 0 of 100 |
+| 20 contracts per request | 2,333.4 ms | 2,394.4 ms | 0 of 20 |
+
+**Two-container resource snapshot** (owner's Mac, version 3, ARM64, each container limited to 1 CPU and 2 GiB, measured with `docker stats` after a browser session):
+
+| Container | CPU | Memory |
+| --- | ---: | ---: |
+| Scoring API | 0.33% | 239.2 MiB |
+| ProcureLens dashboard | 0.88% | 349.8 MiB |
+| Combined | | 589 MiB |
+
+A second snapshot (version 4.1, ARM64) used the planned cloud limits of **0.5 vCPU and 1 GiB per container**, after importing the example CSV in the browser:
+
+| Container | Memory | Share of the 1 GiB limit |
+| --- | ---: | ---: |
+| Scoring API | 238.9 MiB | 23.33% |
+| ProcureLens dashboard | 445.5 MiB | 43.51% |
+
+Both containers were healthy and the dashboard health endpoint returned HTTP 200. A third snapshot used the **AMD64** images under emulation, again at 0.5 vCPU and 1 GiB each:
+
+| Container | CPU | Memory | Share of the 1 GiB limit |
+| --- | ---: | ---: | ---: |
+| Scoring API | 0.60% | 474.1 MiB | 46.30% |
+| ProcureLens dashboard | 1.31% | 340.5 MiB | 33.25% |
+
+All figures are runtime snapshots, not peak measurements or cloud benchmarks; the AMD64 ones ran under emulation on ARM64. The allocation of 0.5 vCPU and 1 GiB per application worked locally for both architectures; it is still to be confirmed in the cloud.
+
+Cloud latency: **TBC** after deployment.
+
+---
+
+## Auditor Dashboard
+
+**ProcureLens** is the application name; the academic title above is unchanged. It is a Streamlit application (`dashboard/app.py`) behind a shared passphrase, in two visibly separate areas. When hosted it fails closed: without a valid passphrase configured, nothing opens and no record is loaded. It never fits, scores or explains anything itself.
+
+**Verified on the owner's Mac (version 2, 26 Nov 2026).** Automated tests 137/137 (workspace and store 66/66, research area 28/28, workspace app 43/43). With the real ARM64 scoring API running in Docker (`/health` 200), three fictional contracts were imported and scored by the frozen models: DEMO-003 prioritised (signed before the tender closed), DEMO-002 prioritised (direct award) and DEMO-001 not prioritised. The review workflow, duplicate prevention, historical cases, model comparison and About pages were checked in the browser. A historical record compared with the live service matched the frozen run for both models (EIF 0.712759, IF 0.728552), and the model artefact check passed.
+
+**Verified on the owner's Mac (version 3, 26 Nov 2026).** Automated tests 162/162 (workspace 72/72, Blob backend 15/15, research area 28/28, workspace app 47/47), no broken dependencies. The ARM64 dashboard image built in 84.4 s (859 MB on disk, 193 MB content). In a two-container test (dashboard and scoring API on a private Docker network) the passphrase login, the empty start, the temporary-storage notice, the readable SHAP labels, "Not reported" for missing values, the separated model comparison and the updated About page all worked, and a historical record again matched the live service for both models (EIF 0.712759, IF 0.728552) with the artefact check passing.
+
+**Bug found in that test and fixed in version 4.** The built-in example CSV used text buyer ids (`EXAMPLE-01`). The dashboard accepted them, but the frozen pipeline converts `buyer_id` with `pandas.to_numeric` to `int64` (`serving/core.py`; `buyer_kind` in `models/serving_bundle.json`) and refused all seven contracts. The mocked API in the tests had not reproduced that conversion. Version 4 uses numeric fictional ids (900000001 to 900000003). It accepts only buyer ids made of 1 to 18 ASCII digits, which the pipeline converts exactly; text, decimals (7.5 would silently become 7), exponents, signs and spaces are refused with a field-specific message. Leading zeros follow the frozen semantics (0042 is buyer 42): the id is sent exactly as typed, and fingerprinted as the number the model reads. A regression test runs the pipeline's own input preparation on the example CSV, and `python -m dashboard.check_example` checks it against the real running service.
+
+**Verified on the owner's Mac (version 4.1, 26 Nov 2026).** Automated tests 173/173 (workspace 77/77, Blob backend 15/15, research area 28/28, workspace app 53/53). Against the real scoring API, `python -m dashboard.check_example` passed: all seven fictional contracts were scored with no failures (three prioritised), the frozen artefact and thresholds were verified, and none of the example buyer ids appears in the frozen test-period table. The ARM64 dashboard image rebuilt in 4.2 s (image `00294ab7647f`, 859 MB on disk, 193 MB content). In the browser, the downloadable example CSV imported directly, all seven cases appeared in the workspace and contracts with several flags showed several indicator chips.
+
+**AMD64 dashboard check (owner's Mac, emulated, 26 Nov 2026).** The dashboard image built for `linux/amd64` in 92.2 s (13 of 13 steps; image `4dd2d47f861b`, 196 MB content). With the API image above, both at 0.5 vCPU and 1 GiB, both containers were healthy and the dashboard health endpoint returned HTTP 200. `python -m dashboard.check_example` passed: 7 of 7 contracts scored, none invalid, failed or pending; 3 prioritised and 4 not, with the same EIF percentiles and decisions as on ARM64; artefact hash and frozen thresholds verified; no example buyer id in the frozen test-period table. These are emulated local results, not native Azure performance. A full manual browser walk-through on AMD64, including the historical comparison, has not been recorded separately.
+
+<!-- TODO: cloud deployment and cloud checks still to be confirmed. -->
+
+**Teaching-team guidance (28 Nov 2026).** The TA asked that the system be accessible to non-technical people. The TA also confirmed:
+
+- 29 Nov is the deadline for the GitHub update, and written reports are optional;
+- a private Azure deployment with dashboard credentials is acceptable for the coursework;
+- the final presentation demonstration may run locally.
+
+This is course approval. It is not permission from the data publisher to redistribute the release.
+
+**Version 4.2: auditor-first presentation (29 Nov 2026).** In response to that guidance, the review pages were rewritten for procurement auditors:
+
+- plain wording, with no model names, scores, thresholds or indicator codes on the main view;
+- a "Review priority" panel;
+- screening checks, each with a suggested next step;
+- technical details and the audit record in a collapsed section on each contract page.
+
+Research material moved into a separate "Research and evaluation" section. No model, threshold, feature, API, storage or export format changed. Version 4.1 remains the tested fallback.
+
+**Version 4.3: display modes (29 Nov 2026).** The final interface change. A setting, `TRIAGE_MODE`, chooses what the navigation shows:
+
+- `auditor` (default): Review queue, Import contracts, Score one contract and Help & About;
+- `research`: the same four pages plus the historical cases (with SHAP), model comparison and methodology pages, and a "Research demonstration mode" label in the sidebar.
+
+Any other value stops the application with a message. In auditor mode every route to a research page is guarded: a stale session or a button pointing to one falls back to the review queue, and the "open historical case" button is not shown.
+
+This is a display configuration, not access control or data isolation. The research pages read only the frozen bundle that ships with the image, and anyone who can run or reconfigure the application can turn them on. Who may open the application at all is still decided by the passphrase.
+
+**Verified on the owner's Mac (version 4.3, 29 Nov 2026).** Tests 185/185. The dashboard images were rebuilt; the API image was not:
+
+- ARM64 dashboard `79e98250287f`, built in 2.9 s;
+- AMD64 dashboard `d560b506eb43`, built in 2.2 s;
+- frozen AMD64 API image unchanged (`907586593598`).
+
+The short build times reflect cached layers. In auditor mode the browser showed the four intended pages. Live scores from the frozen API, screening checks and suggested steps were presented on the contract pages. Versions 4.2 and 4.1 are kept as fallbacks. A browser walk-through in research mode with v4.3, the example check against the real API with v4.3, and v4.3 container memory figures are not recorded: **TBC**. This is the final interface; no further development is planned.
+
+Auditor-mode pages no longer repeat the training period. The priority panel reads "More unusual than 97% of reference contracts". A short notice keeps the August 2026 end of the historical data. Help & About explains, in a few lines, that reference contracts are 2018 to 2023 awards, that history runs to August 2026, that added contracts never update either, and how temporary storage behaves. Research mode keeps the full scientific detail. The scoring method, the percentages and the storage logic are unchanged. Versions 4.2 and 4.1 remain fallbacks.
+
+**Review** (default landing page): review queue, import contracts, score one contract, and Help & About.
+
+- Starts empty. Only contracts imported or scored by users appear, and every count comes from stored records. Workspace pages note that the historical data ends in August 2026 and is not updated by added contracts; Help & About gives the 2018 to 2023 reference period.
+- CSV import from a template (at most 500 rows and 1 MB). Files with unknown or missing columns are refused whole. An empty cell means "not reported" (null); the token `[empty]` means text that was reported but is empty; spaces are kept exactly. The same rules apply in the single-contract form. These are the three cases the frozen API treats differently.
+- Each case records who added it (a self-declared name) and the model provenance read from the authenticated `/model` endpoint. Scoring stops unless the service reports every provenance field, the frozen artefact (SHA-256 `2082c9f8…`), EIF as deployed and IF as comparison, and exactly the frozen thresholds (EIF 0.5439721468420403, IF 0.5637224653931433), and unless every scoring reply carries the same thresholds.
+- Exact re-imports are skipped safely. Rows without a `contract_ref` that match a workspace case, including ones with the same OCID, are listed as ambiguous so a user can add a reference if they are different awards.
+- The import page offers a blank template and a fictional example file (seven contracts covering a direct award, early signing, missing and empty supplier names, and two awards under one OCID).
+- `buyer_id` must be digits only, because the frozen pipeline reads it as a whole number; leading zeros are ignored by the model.
+- Indicators appear as separate amber chips in both the workspace queue and the historical list (Streamlit's native read-only list column), so they are never cut into one truncated string. A contract with several active flags shows one chip for each; a regression test checks a row with three. In a narrow cell the last chip can still be clipped; the column can be widened, and the case page always lists every indicator in full. The full sentence for each indicator is on the case page. The tender closing date has a fixed-width column.
+- A historical comparison with the live service checks both the `/model` answer and the scoring reply's own model metadata before showing a result.
+- Requests are grouped into batches of at most 20 whose **encoded** body is at most 64,000 bytes, the API's limit.
+- Retry policy: a validation error with row numbers drops those rows and resends the rest once; one without row numbers resends contracts one at a time; 401, 411 and 413 stop the import; a server error or timeout is retried once after a pause, then the import stops with the remaining contracts kept for a resume.
+- Each case is stored with an event id fixed before the first write. A retried write reuses it, so a lost storage reply cannot create a duplicate. Importing the same file again adds nothing twice.
+- Duplicates: a row is a duplicate only if its scoring inputs, `ocid`, `value_currency` and `contract_ref` all match; exact re-imports are skipped. Identical scoring inputs with a different OCID, currency or `contract_ref` become separate cases, with a warning that their scores will be identical. Identical rows in one file, and matches with no OCID or `contract_ref`, are flagged as ambiguous. None of this changes the score or the nine-field fingerprint used for historical matching.
+- Two imports of the same file at the same time store each case once. The second import reports those contracts as added by another import, not as its own.
+- Each contract page shows, in this order:
+  - priority and review status in words and icons (not colour alone);
+  - a "Review priority" panel ("Prioritised for review. More unusual than 97% of reference contracts"), with a note that the percentage is not a probability of wrongdoing;
+  - the screening checks that fired, each with a fixed suggested next step (for example "Direct award. Confirm the justification for direct procurement."), labelled as separate from the model;
+  - the record's timing, supplier-share and digit-pattern observations in plain words.
+
+  The suggested steps are fixed per check and never derived from the score; no new threshold or risk category exists.
+- An "In historical data" panel (in v4.2, "Earlier evaluation record") appears only when relevant. In research mode it also offers to open the matching historical case:
+  - for identical details, it states that earlier and today's scores were compared and match (or that they differ), and that identical details do not prove the same award;
+  - for the same OCID with different details, no earlier score is shown.
+- Model scores and thresholds for EIF and IF, provenance, the full match table and the audit record are in a collapsed "Technical details and audit record" section. Live results carry no SHAP values.
+- Signing chronology is described from the original dates. If the recorded days to signing or the early-signing flag disagree with those dates, the page says so and corrects nothing.
+- Reviews are append-only events with a self-declared reviewer name. A review based on an out-of-date view of the case is refused and the newer review is shown.
+- Pending view by default; completed cases (cleared or escalated) stay stored and can be shown. Filters: tender closing date, date added, buyer, method, category, status, indicators, prioritised only.
+- Exports (cases, reviews, raw events) neutralise text that a spreadsheet would read as a formula. Reviewer and importer names are labelled as self-declared, and each case carries the model artefact hash.
+
+**Research and evaluation** (read-only, shown only with `TRIAGE_MODE=research`): historical cases, model comparison, methodology and limitations. This section supports the technical evaluation and presentation; hiding it is a display setting, not access control.
+
+- The frozen 2024 to 2026 ranking with validated SHAP attributions for flagged contracts, the indicator scorecard and the training-history comparison. No review form. All 14 transformed input names (such as `flags__above_p99` or `history__f4_supplier_concentration`) are shown with plain labels, and missing values read "Not reported"; both are display changes only.
+- "Compare with the live scoring service" sends a historical record unchanged to the API and shows frozen and live scores side by side. Nothing is stored.
+- The model comparison reports the held-out tie and its caveats, citing the evaluation records. It keeps the equal-budget research comparison (5% each) apart from operational flagging at the frozen thresholds (EIF 3.6%, IF 3.1%).
+- Methodology and limitations separates fitted references (training only) from the serving history used by f4 and f5 (strictly earlier awards in the release, including earlier test-period awards), states that the release ends in August 2026 and is not updated by imports, and describes face-validity codes as likely data errors, not confirmed ones.
+
+**Storage.** Append-only JSON-lines events behind one interface with two backends. *Local* (default): a file with a lock; in the hosted demo it is temporary container storage, cleared on restart. *Blob* (`TRIAGE_STORE=blob`): one Azure append blob reached through a managed identity, with no keys or connection strings. Each blob write is conditional on the blob's current length, so concurrent writers cannot interleave, and a retried event id is recognised. The Blob backend is implemented and tested against an in-memory double; it is enabled only after the temporary deployment is verified and approved. Workspace data is kept until evaluations end, then exported and deleted. Hosted storage: **TBC**.
+
+**Tests.**
+
+- Version 4.1 on the owner's Mac: 173/173 (workspace logic and store 77/77, Blob backend 15/15, research-area app checks 28/28, workspace app checks 53/53), plus the real-service example check.
+- Version 4.2 on the owner's Mac: 177/177 (workspace logic and store 79/79, Blob backend 15/15, research-area app checks 28/28, workspace app checks 55/55), after a test fix that compares the date filter with the UTC date rather than the local date near midnight. The v4.2 dashboard images were built on the owner's Mac: ARM64 `88c80d62ac9f` (59 s), AMD64 `a882a5457e13` (61 s). Both are retained as fallbacks.
+- Version 4.3 on the owner's Mac (29 Nov 2026): 185/185 (workspace logic and store 79/79, Blob backend 15/15, research-area app checks 28/28 run in research mode, workspace app checks 63/63 covering both modes, the route guards and the UTC date fix). The same counts were seen in the development sandbox.
+- Outstanding: deployment and the cloud checks.
+
+**Design compromises.** The theme uses Streamlit's own options (colours, badges, bordered panels), not custom CSS, so it survives Streamlit updates. Amber text on white fails contrast guidance, so amber is used for badge and cell backgrounds with dark text. A CSV cell cannot tell "not reported" from empty text, so empty text is written as `[empty]`. Streamlit's fixed space above page titles is left as it is, because changing it needs custom CSS. The frozen dashboard bundle is stored as CSV, which turns an empty supplier name into a missing one; such a historical record can therefore not match an import that uses `[empty]`.
+
+---
+
+## Deployment
+
+<!-- TODO: fill in from verified cloud results only. -->
+
+**Preparation completed (26 Nov 2026).** Azure CLI authenticated with the Container Apps extension (1.3.0b6). The Azure for Students subscription is enabled with its full credit and no spending in November at the time of the check. No resource groups or budgets existed. The subscription allows five regions (UAE North, Italy North, Spain Central, France Central, Austria East); all five offer Container Apps, Container Registry and Storage. With the owner's approval the providers `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.Storage` and `Microsoft.ManagedIdentity` were registered.
+
+**Infrastructure created (27 Nov 2026, owner-reported and checked in the terminal).**
+
+- Region France Central.
+- A USD 25 monthly subscription budget exists. Its individual alert settings are still to be confirmed.
+- Resource group `rg-procurelens`: Succeeded.
+- Registry `acrprocurelensab3a47`: Basic tier, Succeeded, admin user disabled, anonymous pull disabled, ARM token authentication enabled, legacy registry permissions mode. Its repositories are empty.
+- Managed identity `id-procurelens-pull`, with AcrPull verified at registry scope.
+- Container Apps environment `cae-procurelens`: Succeeded, consumption workload profile, no log destination and no Log Analytics workspace. The first workload-profile list command returned an internal server error; inspecting the resource directly then confirmed the configuration.
+
+No image has been uploaded, no application deployed and no storage account created. The registry is estimated at about USD 0.17 a day; actual charges are not yet visible.
+
+| Item | Value |
+| --- | --- |
+| Platform | Azure Container Apps environment `cae-procurelens` (consumption profile) and private registry `acrprocurelensab3a47` (Basic, admin user off, anonymous pull off), resource group `rg-procurelens` |
+| Region | France Central |
+| Images | AMD64 API `907586593598` (unchanged, verified 20/20) and the v4.3 AMD64 dashboard `d560b506eb43` in auditor mode (built locally; 185/185 source regression tests and auditor-mode browser scoring observed; research-mode browser and full example checks pending; v4.2 `a882a5457e13` and v4.1 `4dd2d47f861b` kept as fallbacks); to be pushed only to the private registry; upload **TBC** |
+| Registry access | user-assigned identity `id-procurelens-pull` with AcrPull on the registry only (verified) |
+| Dashboard URL | **TBC** (shared with evaluators separately) |
+| API URL | **TBC**; API key shared with evaluators separately |
+| Secrets | API key and passphrase as Container Apps secrets, never in images, the repository or logs |
+| Replicas | planned: 1 per app during evaluations |
+| Resources | planned: 0.5 vCPU and 1 GiB per app (verified locally on ARM64 and emulated AMD64; cloud **TBC**) |
+| Logs | environment created with no log destination (verified) |
+| Display mode | `TRIAGE_MODE=auditor` by default; `research` for the technical evaluation, set as an environment variable (a display setting, not access control) |
+| Workspace storage | temporary first, then Azure Blob Storage with managed identity and no shared keys; **TBC** |
+| Cloud parity check | **TBC** (`serving/check_endpoint.py`, 50 contracts plus the affected-names set) |
+| Cloud example check | **TBC** (`python -m dashboard.check_example`) |
+| Cloud latency | **TBC** (`serving/benchmark.py`) |
+| Cost | estimated, not measured: about USD 13 expected and about USD 31 if both apps were always active, in France Central until 11 Dec; USD 25 monthly budget created, alert settings to be confirmed. Actual cost **TBC** |
+
+The cost estimate uses the Azure retail price list for France Central and states its assumptions; see `deployment/AZURE_DEPLOYMENT.md`. The staged commands, verification gates, Blob Storage set-up and retirement steps are in the same file.
+
+**Data governance.** Hosting the dashboard bundle and the serving artefact, both derived from the PPRA release, is planned only as a temporary, private coursework demonstration, with access limited to course evaluators. On 28 Nov the teaching team confirmed that a private Azure deployment with dashboard credentials is acceptable for the coursework, and that the presentation demonstration may run locally. Permission from the data publisher for redistribution has not been verified.
+
+**Hand-labelled samples in the repository.** The files in `data/labels/` were committed during Phase 2 and model evaluation and are read by `phase2_implementation/notebooks/pipeline_execution.ipynb`, `model_evaluation/er_expanded.py` and `model_evaluation/face_validity.py`. Ten of the fourteen hold record-level information from the release: supplier-name pairs, buyer and supplier names, OCIDs, tender ids and titles, award values and dates. The face-validity sheet also holds the owner's provisional codes, notes and a few public web links about named contracts. They are kept because the reported entity-resolution and face-validity results depend on them, and any request for withdrawal must be assessed, including copies in Git history. Repository visibility is an outstanding owner decision. Restricting access to course evaluators is recommended, subject to course requirements; it does not establish publisher permission.
+
+After the presentation on 11 Dec 2026, the shared API key is retired, workspace data is exported and deleted after the owner's confirmation, and the resource group is deleted.
+
+---
+
+## System Limitations
+
+- **No ground truth.** Neither R(c) nor the anomaly scores can be validated as measures of corruption.
+- **Weak on value inflation.** Value x 5 recall is near chance for every model.
+- **No retraining.** Scores for contracts after August 2026 are relative to 2018 to 2023. Drift lowers scores, so fewer contracts may be flagged than the 5% design rate.
+- **History is fixed.** The lookup history ends with the release. A new contract's buyer history does not include awards not in the release.
+- **Identity.** OCIDs are not unique contract identities, so historical matching uses the nine scoring inputs. Identical inputs do not prove two records are the same award.
+- **Explanations are offline only.** Live scores carry no SHAP values.
+- **Shared access.** One passphrase and one API key; reviewer names are self-declared.
+- **Data permissions.** Permission from the publisher to redistribute the PPRA release has not been verified. The teaching team approved private, credential-protected hosting for course evaluation only.
+
+---
+
 ## Repository Structure
 
 ```text
 kenya-procurement-triage/
-├── .gitignore                             # Excludes raw data and local environments
-├── requirements.txt                       # Pinned package dependencies
-├── README.md                              # Full documentation of Phase 1 and Phase 2
+├── README.md                              # Full documentation: Phase 1, Phase 2, evaluation and system
+├── requirements.txt                       # Pinned research dependencies
+├── Dockerfile                             # Scoring API image (private registry only)
+├── .dockerignore                          # Allowlist of files that reach the API image
+├── Dockerfile.dashboard                   # ProcureLens dashboard image (private registry only)
+├── Dockerfile.dashboard.dockerignore      # Allowlist for the dashboard image
+├── .streamlit/config.toml                 # Dashboard settings
 ├── data/
-│   ├── raw/                               # Original OCDS release (excluded from git)
-│   └── labels/                            # Hand-labeled validation samples (entity pairs, single-bidder check)
-├── phase1_strategy/
-│   ├── Phase1_Strategy_Report.pdf         # Phase 1 data audit and strategy in report form
-│   └── data_overview.py                   # Reproduces the Phase 1 data overview figures and numbers
-├── phase2_implementation/
-│   ├── Phase2_Implementation_Report.pdf   # Phase 2 implementation and decision audit in report form
-│   └── notebooks/
-│       └── pipeline_execution.ipynb       # Runs the full Phase 2 analysis, top to bottom
-├── src/
-│   ├── __init__.py
-│   ├── constants.py                       # Shared constants (procurement method levels)
-│   ├── data.py                            # Loading, merging, date parsing, temporal split
-│   ├── diagnostics.py                     # Little's MCAR test, Cramér's V
-│   ├── features.py                        # IndicatorBuilder: indicators, flags, R(c), expanding windows
-│   ├── entity_resolution.py               # Supplier name matching, evaluation, SupplierResolver
-│   ├── transformers.py                    # ClipGroupImputer, GroupModeImputer, signed log
-│   ├── pipeline.py                        # Full pipeline: indicators, ColumnTransformer, Isolation Forest
-│   └── tuning.py                          # Rank-stability tuning and synthetic anomaly injection
-├── tests/
-│   ├── test_resolver.py                   # 23 checks: entity resolution, leakage, f4
-│   ├── test_pipeline.py                   # 15 checks: transformers, full pipeline, leakage
-│   └── test_tuning.py                     # 12 checks: anomaly injection, selection rule
-├── results/                               # Tuning grid and ranked test-period scores
-└── figures/                               # Diagnostic figures, 300 DPI (eda_* from Phase 1, fig* from Phase 2)
+│   ├── raw/                               # Original OCDS release (not tracked)
+│   └── labels/                            # Hand-labelled validation samples
+├── phase1_strategy/                       # Phase 1 report and data overview script
+├── phase2_implementation/                 # Phase 2 report and the analysis notebook
+├── src/                                   # Phase 2 pipeline: data, indicators, entity resolution, transformers, tuning
+├── model_evaluation/
+│   ├── MODEL_EVALUATION_PROTOCOL.md       # Pre-registered protocol
+│   ├── MODELS_AND_EVALUATION_SPRINT_SUMMARY.md  # All evaluation results, including the final run
+│   ├── MODEL_SELECTION_FREEZE.md          # Selection record
+│   ├── model_freeze.json                  # Frozen configuration read by final_eval.py
+│   ├── final_eval.py                      # The one-time held-out evaluation (do not rerun)
+│   └── ...                                # Experiment scripts (EIF, RRF, explanations, drift, variants)
+├── serving/
+│   ├── core.py                            # Frozen-model scoring, history extension, hashes
+│   ├── export_artifacts.py                # Builds the serving artefact behind parity gates G1 to G6
+│   ├── schema.py                          # Request and response schema
+│   ├── api.py                             # FastAPI app: /health, /model, /score
+│   ├── check_schema.py                    # Schema acceptance of all test-period contracts
+│   ├── check_endpoint.py                  # Compares a running API with the official bundle
+│   ├── benchmark.py                       # Latency benchmark
+│   └── requirements-serving.txt           # Pinned API dependencies
+├── dashboard/                             # ProcureLens (Streamlit): workspace, store, historical views, check_example.py
+├── deployment/
+│   ├── AZURE_DEPLOYMENT.md                # Cost estimate, staged Azure commands, gates, Blob Storage, retirement
+│   └── STATUS.md                          # Project status, decisions and remaining tasks
+├── models/
+│   ├── baseline_iforest_400_256.json      # Phase 2 baseline metadata
+│   └── serving_bundle.json                # Serving artefact metadata and parity results (no records)
+├── benchmarks/                            # Latency results
+├── tests/                                 # Unit, leakage, parity and dashboard tests (synthetic data where possible)
+├── results/                               # Generated outputs (not tracked)
+└── figures/                               # Diagnostic figures, 300 DPI
 ```
+
+Not tracked: `data/raw/`, `results/`, `workspace_data/`, `*.joblib`, `*.csv.gz` and `.env` files.
 
 ---
 
 ## How to Reproduce
 
-Tested with Python 3.13.
+Tested with Python 3.13 on macOS (Apple Silicon). Docker Desktop is needed only for the container steps.
 
-### 1. Clone the Repository and Set Up the Environment
+The commands fall into two groups. **Part A** checks the work without fitting anything and without writing to `results/` or `figures/`. **Part B** re-runs historical steps that fit models or write outputs. Run Part B only in a **separate clone**, so it cannot overwrite the protected results of this repository.
+
+> **Never rerun the final held-out evaluation.** `python -m model_evaluation.final_eval` was run once on 19 Nov 2026 and its results are final. Nothing below calls it.
+
+### 1. Clone and Set Up
 
 ```bash
 git clone https://github.com/Razan-O-Elobeid/kenya-procurement-triage.git
 cd kenya-procurement-triage
 
-# Create and activate a virtual environment (optional but recommended)
 python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
+source venv/bin/activate  # on Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Prepare the Data
+### Part A. Safe Verification (no fitting, no writes to protected outputs)
 
-1. Download `kenya_ppra_full.csv.tar.gz` (approximately 55 MB) from the [Open Contracting Data Registry](https://data.open-contracting.org/en/publication/147).
-2. Place the archive in `data/raw/` and extract it there, which creates `data/raw/full/` with the five CSV files. The Phase 1 script reads the archive; the Phase 2 code reads the extracted folder. Raw data is excluded from version control.
+**A1. Unit, leakage and app tests.** Synthetic data only; no project data is needed. The API and dashboard tests also need the serving and dashboard packages:
 
-   ```bash
-   tar -xzf data/raw/kenya_ppra_full.csv.tar.gz -C data/raw
-   ```
+```bash
+pip install -r serving/requirements-serving.txt -r dashboard/requirements-dashboard.txt httpx==0.28.1
+```
 
-### 3. Reproduce the Phase 1 Data Overview
+```bash
+python tests/test_resolver.py          # 23/23
+python tests/test_pipeline.py          # 15/15
+python tests/test_tuning.py            # 12/12
+python tests/test_final_eval.py        # 50/50; synthetic data in throwaway repositories, never the real run
+python tests/test_serving_core.py      # 38/38
+python tests/test_serving_api.py       # 66/66 (needs httpx==0.28.1)
+python tests/test_workspace.py         # 79/79
+python tests/test_blob_store.py        # 15/15 (needs the Azure SDK packages)
+python tests/test_dashboard.py         # 28/28
+python tests/test_dashboard_auditor.py # 63/63
+```
+
+**A2. Schema check against the official results.** Needs `results/final_test/` from the official run (not in the repository). Reads it, writes nothing.
+
+```bash
+python -m serving.check_schema
+```
+
+**A3. Scoring API in Docker.** Needs the serving artefact `models/serving_bundle.joblib` (not in the repository; see B4).
+
+```bash
+docker build --platform linux/arm64 -t triage-api:arm64 .   # Apple Silicon
+docker build --platform linux/amd64 -t triage-api:amd64 .   # x86_64, the cloud architecture
+
+export TRIAGE_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+docker run --rm -p 127.0.0.1:8000:8000 -e TRIAGE_API_KEY -e TRIAGE_DOCS=0 triage-api:arm64
+```
+
+In a second terminal with the same `TRIAGE_API_KEY`:
+
+```bash
+python -m serving.check_endpoint --url http://127.0.0.1:8000 --n 20   # compares with the official bundle
+```
+
+**A3b. Example CSV against the real API.** With the API from A3 running and `TRIAGE_API_URL` and `TRIAGE_API_KEY` set; writes nothing.
+
+```bash
+python -m dashboard.check_example      # RESULT: PASS
+```
+
+**A4. Dashboard.** Historical pages need the final dashboard bundle in `results/dashboard/final_test/` (not in the repository). Workspace records go to `workspace_data/` (ignored by Git).
+
+```bash
+export TRIAGE_BUNDLE=results/dashboard/final_test
+export TRIAGE_API_URL=http://127.0.0.1:8000   # with TRIAGE_API_KEY set as in A3
+streamlit run dashboard/app.py
+```
+
+**A5. Dashboard and API in Docker (two containers).** Needs the dashboard bundle in `results/dashboard/final_test/` and the API image from A3. The dashboard image holds PPRA-derived records, so keep it local or in a private registry.
+
+```bash
+docker build -f Dockerfile.dashboard --platform linux/arm64 -t procurelens:arm64 .   # or linux/amd64
+
+python -c 'import secrets; print(secrets.token_urlsafe(32))' > ~/.triage_key && chmod 600 ~/.triage_key
+python -c 'import secrets; print(secrets.token_urlsafe(18))' > ~/.procurelens_pass && chmod 600 ~/.procurelens_pass
+export TRIAGE_API_KEY="$(cat ~/.triage_key)" TRIAGE_DASHBOARD_PASSPHRASE="$(cat ~/.procurelens_pass)"
+
+docker network create triage-net
+docker run --rm -d --name triage-api --network triage-net -p 127.0.0.1:8000:8000 --cpus 0.5 --memory 1g \
+  -e TRIAGE_API_KEY -e TRIAGE_DOCS=0 triage-api:arm64
+docker run --rm -d --name procurelens --network triage-net -p 127.0.0.1:8501:8501 --cpus 0.5 --memory 1g \
+  -e TRIAGE_API_URL=http://triage-api:8000 -e TRIAGE_API_KEY -e TRIAGE_DASHBOARD_PASSPHRASE procurelens:arm64
+
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8501/_stcore/health   # 200 once started
+docker stats --no-stream triage-api procurelens
+```
+
+Open http://127.0.0.1:8501 and log in with the passphrase in `~/.procurelens_pass`. The dashboard opens in auditor mode (four pages). For the research pages, add `-e TRIAGE_MODE=research` to the dashboard `docker run`; the sidebar then shows seven pages and a "Research demonstration mode" label. The image sets `TRIAGE_HOSTED=1`, so without a passphrase it refuses to open. Workspace records stay inside the container and are cleared when it stops. To finish:
+
+```bash
+docker stop procurelens triage-api && docker network rm triage-net
+```
+
+Hosted settings: see `deployment/AZURE_DEPLOYMENT.md`.
+
+### Part B. Historical Reproduction (fits models or writes outputs: separate clone only)
+
+**B1. Prepare the data.** Download `kenya_ppra_full.csv.tar.gz` (about 55 MB) from the [Open Contracting Data Registry](https://data.open-contracting.org/en/publication/147), place it in `data/raw/` and extract it, which creates `data/raw/full/` with the five CSV files. The registry may have updated the release since this project downloaded it, so counts can differ slightly.
+
+```bash
+tar -xzf data/raw/kenya_ppra_full.csv.tar.gz -C data/raw
+```
+
+**B2. Phase 1 data overview.** Prints the Phase 1 statistics and **overwrites** the six `eda_*` figures in `figures/`.
 
 ```bash
 python phase1_strategy/data_overview.py
 ```
 
-This prints the file sizes, missingness and statistics of the Phase 1 data overview, and saves the six `eda_*` figures to `figures/`.
+**B3. Phase 2 analysis.** Open `phase2_implementation/notebooks/pipeline_execution.ipynb` and use *Restart* and *Run All*. It fits the Phase 2 pipeline and **writes** the eight `fig*` figures to `figures/` and the tuning results and ranked test-period scores to `results/`. It reads the hand-labelled samples from `data/labels/`.
 
-### 4. Run the Tests
+**B4. Serving artefact.** Refits the frozen configurations on the training period and checks parity gates G1 to G6 against `results/final_test/` before saving. It refuses to overwrite an existing artefact.
 
 ```bash
-python tests/test_resolver.py   # 23/23 tests passed
-python tests/test_pipeline.py   # 15/15 tests passed
-python tests/test_tuning.py     # 12/12 tests passed
+python -m serving.export_artifacts
 ```
-
-### 5. Run the Phase 2 Analysis
-
-Open `phase2_implementation/notebooks/pipeline_execution.ipynb` and use *Restart* and *Run All*. The notebook runs top to bottom in a few minutes on a laptop CPU. It saves the eight `fig*` figures to `figures/` and the tuning results and ranked test-period scores to `results/`, and it reads the hand-labeled samples from `data/labels/`.
 
 ---
 
@@ -905,3 +1485,4 @@ Open `phase2_implementation/notebooks/pipeline_execution.ipynb` and use *Restart
 12. Republic of Kenya, *Public Procurement and Asset Disposal Act*, No. 33 of 2015, section 106.
 13. S. Hariri, M. Carrasco Kind, and R. J. Brunner, "Extended isolation forest," *IEEE Transactions on Knowledge and Data Engineering*, vol. 33, no. 4, pp. 1479–1489, 2021.
 14. S. M. Lundberg and S.-I. Lee, "A unified approach to interpreting model predictions," in *Advances in Neural Information Processing Systems*, 2017, pp. 4765–4774.
+15. D. Cortes, "isotree: Isolation-based outlier detection," Python package, version 0.6.1.post10. [Online]. Available: https://github.com/david-cortes/isotree

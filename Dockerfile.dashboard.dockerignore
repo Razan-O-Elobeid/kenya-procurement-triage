@@ -1,0 +1,25 @@
+# Allowlist for Dockerfile.dashboard: only these reach the build context.
+# Raw data, other results, models, notebooks, tests, workspace records and .env files stay here.
+*
+!Dockerfile.dashboard
+!.streamlit/config.toml
+!dashboard/requirements-dashboard.txt
+!dashboard/__init__.py
+!dashboard/access.py
+!dashboard/api_client.py
+!dashboard/app.py
+!dashboard/bundle.py
+!dashboard/content.py
+!dashboard/indicators.py
+!dashboard/live.py
+!dashboard/store.py
+!dashboard/text.py
+!dashboard/theme.py
+!dashboard/views_history.py
+!dashboard/views_workspace.py
+!dashboard/workspace.py
+!results/dashboard/final_test/manifest.json
+!results/dashboard/final_test/contracts.csv.gz
+!results/dashboard/final_test/explanations.csv.gz
+!results/dashboard/final_test/buyers.csv.gz
+!results/dashboard/final_test/categories.csv.gz
