@@ -1,12 +1,22 @@
 # An Explainable Risk-Triage System for Public Procurement Oversight in Kenya
 
-**ProcureLens**: an explainable AI system that ranks awarded Kenyan public contracts for human review and presents them to procurement oversight staff as a prioritised review queue, with reasons. It addresses UN SDG 16 (Peace, Justice and Strong Institutions), targets 16.5 and 16.6.
+**ProcureLens** ranks awarded Kenyan public contracts for human review and presents them to procurement oversight staff as a prioritised review queue, with the reasons for each flag. It addresses UN Sustainable Development Goal 16 (Peace, Justice and Strong Institutions), targets 16.5 and 16.6.
 
 **What this system is not.** It ranks contracts for review. It does not detect, prove or label corruption, and no score is a finding against any buyer or supplier. It is a research prototype, not a production or government-endorsed service.
 
-**Status (November 2026).** The research is complete and frozen. The data were audited (Phase 1) and processed by a tested, leakage-controlled pipeline (Phase 2). Anomaly detectors were then compared under a pre-registered protocol. The selected model was frozen on 19 Nov 2026 (`737d16d`) and the held-out period was evaluated once. The frozen models are served by an authenticated scoring API in Docker and used by the ProcureLens review dashboard. Both run on Azure Container Apps, externally reachable over HTTPS and credential-protected, with a private image registry and private Blob storage for the review workspace.
+**Status.** The research is complete and frozen. The selected model is served by an authenticated scoring API and used by the ProcureLens review dashboard, both deployed on Azure.
 
-**Live demonstration.** ProcureLens runs on Azure Container Apps with a credential-protected web interface. The default auditor view supports a prioritised review queue, CSV import, live scoring, screening checks and persistent review history. Access details are shared privately with authorised users. The research view is enabled by the administrator.
+## Live Demonstration
+
+| | |
+| --- | --- |
+| Hosted dashboard | <https://procurelens.proudisland-20e9bbef.francecentral.azurecontainerapps.io/> |
+| Hosting | Azure Container Apps, France Central |
+| Access | Credential-protected. The passphrase is shared privately with authorised users and is not published in this repository. |
+| Default view | Auditor mode: review queue, CSV import, live scoring, screening checks and persistent review history. A research view (historical rankings, precomputed SHAP explanations, model comparison) is enabled by the administrator. |
+| Scoring API | Also hosted on Azure and protected by an API key. Its address and key are shared privately with authorised clients. |
+
+The hosted dashboard is separate from the local reproduction environment. Local addresses in [How to Reproduce](#how-to-reproduce), such as `http://127.0.0.1:8000` and `http://127.0.0.1:8501`, work only on your own machine, after you have started the API or the dashboard there.
 
 <p align="center">
   <img src="docs/images/procurelens_contract_ex002.png" alt="ProcureLens contract page in auditor mode for the fictional contract EX-002" width="900">
@@ -15,18 +25,19 @@
 
 ## Contents
 
-1. [At a Glance](#at-a-glance)
+1. [Live Demonstration](#live-demonstration)
+2. [Problem Statement and Motivation](#problem-statement-and-motivation)
+3. [At a Glance](#at-a-glance)
    - [Key Results](#key-results)
    - [Design Alternatives, Experiments and Outcomes](#design-alternatives-experiments-and-outcomes)
-2. [Problem Statement](#problem-statement)
-3. [Task Type and Target](#task-type-and-target)
-4. [Data Provenance and Responsible Use](#data-provenance-and-responsible-use)
-5. **Phase 1: Data Audit and Preprocessing Strategy**
+4. [Task Type and Target](#task-type-and-target)
+5. [Data Provenance and Responsible Use](#data-provenance-and-responsible-use)
+6. **Phase 1: Data Audit and Preprocessing Strategy**
    - [Data Overview](#phase-1-data-overview)
    - [Preprocessing Strategy](#phase-1-preprocessing-strategy)
    - [Decision Log](#phase-1-decision-log)
    - [Strategy Tracking](#phase-1-strategy-tracking)
-6. **Phase 2: Implementation and Validation**
+7. **Phase 2: Implementation and Validation**
    - [Overview](#phase-2-overview)
    - [Data and Split](#phase-2-data-and-split)
    - [Missingness](#phase-2-missingness)
@@ -40,14 +51,14 @@
    - [Dimensionality](#phase-2-dimensionality)
    - [Model Tuning and Validation](#phase-2-model-tuning-and-validation)
    - [Decision Log](#phase-2-decision-log)
-   - [Limitations and Next Steps](#phase-2-limitations-and-next-steps)
-7. **Model Evaluation and Selection**
+   - [Limitations and Planned Work](#phase-2-limitations-and-planned-work)
+8. **Model Evaluation and Selection**
    - [Protocol](#model-evaluation-protocol)
    - [Selection and Freeze](#model-selection-and-freeze)
    - [Final Held-Out Evaluation](#final-held-out-evaluation)
    - [Robustness, Drift and Error Analysis](#robustness-drift-and-error-analysis)
    - [Explanations](#explanations)
-8. **System**
+9. **System**
    - [Architecture](#system-architecture)
    - [Data Integrity Check: Contract Identity](#data-integrity-check-contract-identity)
    - [Serving the Frozen Model](#serving-the-frozen-model)
@@ -55,10 +66,24 @@
    - [Docker Image and Latency](#docker-image-and-latency)
    - [Auditor Dashboard](#auditor-dashboard)
    - [Deployment](#deployment)
-   - [System Limitations](#system-limitations)
-9. [Repository Structure](#repository-structure)
-10. [How to Reproduce](#how-to-reproduce)
-11. [References](#references)
+10. [Limitations and Future Work](#limitations-and-future-work)
+11. [Repository Structure](#repository-structure)
+12. [How to Reproduce](#how-to-reproduce)
+13. [References](#references)
+
+---
+
+## Problem Statement and Motivation
+
+**Why it matters.** Public procurement is one of the main channels through which public money is spent, and one of the main channels through which it can be diverted. UNCTAD's *Economic Development in Africa Report 2020* cites an estimate that Africa loses about US$148 billion to corruption every year, a figure it attributes to the African Development Bank (2015) [19]. This is a historical published estimate for corruption as a whole. It is not a current measurement, it is not specific to procurement, and it is not an amount that this system could detect or recover.
+
+**The oversight problem.** Kenya publishes its procurement records through the Public Procurement Regulatory Authority (PPRA) in the Open Contracting Data Standard: about 260,000 tender records and 109,163 awards in the release used here, covering national government and all 47 counties. Oversight bodies review contracts by hand and can inspect only a fraction of them. Access to records is no longer the constraint. The constraint is deciding which records deserve attention first.
+
+**Intended users.** Procurement analysts and investigators at oversight bodies such as the Ethics and Anti-Corruption Commission (EACC) and the PPRA, and civil-society procurement monitors.
+
+**Why risk triage.** A reviewer's time is the scarce resource. ProcureLens ranks contracts so that a fixed review budget is spent first on the records that look most unusual, and it shows the reasons behind each flag so a reviewer can decide quickly what to check.
+
+**Review prioritisation, not corruption detection.** Red-flag indicators are proxies for risk. They fire on legitimate contracts as well as irregular ones, and the anomaly models surface data errors as readily as procurement risk. A high score means "look at this first". It does not mean "this is corrupt", and every decision stays with a human reviewer.
 
 ---
 
@@ -66,25 +91,23 @@
 
 | Item | Value |
 | --- | --- |
-| Data | Kenya PPRA OCDS release, publication 147 [1]; 109,163 awards after merging, of which 108,984 have a tender closing date in the study window and are scored |
-| Split | Training 2018 to 2023 (72,585 contracts); held-out test 2024 to Aug 2026 (36,399) |
-| Task | Unsupervised risk ranking; the dataset used in this project contains no verified corruption labels |
-| Outputs | EIF ranking (deployed), IF ranking (comparison), and R(c) as an itemised red-flag scorecard |
-| Deployed model | Extended Isolation Forest [13], via `isotree` [15], 400 trees, sample size 256, `ndim` 2, seed 0 |
-| Comparison model | Isolation Forest [7], 400 trees, `max_samples` 256, seed 0 (the Phase 2 baseline) |
+| Data | Kenya PPRA OCDS release, publication 147 [1], July 2018 to August 2026; 109,163 awards after merging, of which 108,984 have a tender closing date in the study window and are scored |
+| Split | By tender closing date: training 2018 to 2023 (72,585 contracts); held-out test 2024 to August 2026 (36,399) |
+| Task | Unsupervised risk ranking; the dataset used contains no verified corruption labels |
+| Deployed model | Extended Isolation Forest (EIF) [13], via `isotree` [15]: 400 trees, sample size 256, `ndim` 2, seed 0 |
+| Comparison model | Isolation Forest (IF) [7]: 400 trees, `max_samples` 256, seed 0 (the Phase 2 baseline) |
+| Scorecard | R(c), the itemised red-flag score, shown alongside the ranking |
 | Flagging rule | 95th percentile of each model's training-period scores, fixed before the test period was scored |
 | Held-out result | EIF and IF practically tied: primary synthetic recall 0.446 against 0.443 |
-| Explanations | Validated SHAP attributions [14] for every flagged test contract of both models |
-| Serving | FastAPI scoring API in Docker; single contract p50 134.7 ms locally (1 CPU, 2 GB) and 717.6 ms client-side on Azure (0.5 vCPU, 1 GiB), see [Deployment](#deployment) |
-| Cloud | Azure Container Apps, France Central: scoring API and dashboard, private registry, managed identities, Blob Storage workspace; 70/70 cloud parity checks |
-| Interface | ProcureLens, a Streamlit dashboard: auditor mode (review queue, import, live scoring, screening checks, reviews, history, export) by default, and a research mode (historical rankings, precomputed SHAP, model comparison, methodology) switched on by the administrator |
-| Tests | 339/339 in an independent clean clone of the source (nine test files); 70/70 inference parity checks against the Azure deployment |
-
----
+| Explanations | Validated SHAP attributions [14], computed offline for every flagged test contract of both models |
+| Serving | FastAPI scoring API in Docker with schema checks; one contract: server p50 247.1 ms on Azure (0.5 vCPU, 1 GiB) |
+| Cloud | Azure Container Apps: scoring API and dashboard, private registry, managed identities, Blob Storage workspace; 70/70 parity checks against the frozen results |
+| Interface | ProcureLens (Streamlit): auditor mode by default, research mode switched on by the administrator |
+| Tests | 339/339 checks in a fresh clean clone and environment (nine test files) |
 
 ### Key Results
 
-All figures below are taken from the committed evaluation records (`model_evaluation/MODEL_SELECTION_FREEZE.md`, `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`) and the benchmark files. Synthetic recall is the share of injected distortions that reach a 5% review budget. It measures sensitivity to known distortions. It is not precision at k (which needs labels for the flagged contracts), not classification accuracy and not corruption-detection accuracy.
+All figures are taken from the committed evaluation records (`model_evaluation/MODEL_SELECTION_FREEZE.md`, `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`) and the benchmark files. **Synthetic recall** is the share of injected distortions that reach a 5% review budget. It measures sensitivity to known distortions. It is not precision at k (which needs labels for the flagged contracts), not classification accuracy and not corruption-detection accuracy. Chance level is 0.05.
 
 | Result | Value |
 | --- | --- |
@@ -105,42 +128,36 @@ All figures below are taken from the committed evaluation records (`model_evalua
 
 ### Design Alternatives, Experiments and Outcomes
 
-Design alternatives were tested under rules committed before the relevant experiments. The two feature variants failed their adoption rules; both results are reported.
+Design alternatives were tested under rules committed before the relevant experiments. Failed alternatives are reported alongside adopted ones.
 
 | Design option | What was done | Outcome |
 | --- | --- | --- |
-| Validate supplier entity resolution | Development and held-out labelled samples, later 160 more pairs labelled blind | Option A adopted; recall revised from 0.895 to 0.690 on 214 pairs |
+| Validate supplier entity resolution | Development sample, a held-out sample, then 160 more pairs labelled blind | Option A adopted; recall revised from 0.895 to 0.690 on 214 pairs |
 | Benford coverage for small buyers | Buyer-group fallback (at least 10 awards) | Adopted; f5 coverage 62.6% to 92.9% |
-| Synthetic anomaly injection | Value x 50, date, value x 5 copies | Adopted as the core of the protocol |
+| Synthetic anomaly injection | Value x 50, date, value x 5 copies | Adopted as the core of the evaluation protocol |
 | Explicit pre-closure signal | `is_signed_pre_closure` flag | Adopted |
 | Extended Isolation Forest | 18-setting grid plus `ndim` 1 control | Selected and deployed (400 / 256 / `ndim` 2) |
 | Rank fusion (RRF) [16] | R(c), IF and EIF, k = 60 | Not selected: date recall 0.089 below the baseline |
-| Buyer- or category-relative value input | Pre-registered rule | Not adopted (value x 5 gain below 0.02)* |
-| f4 as a percentile within R(c) | Pre-registered rule | Not adopted (coverage bias reversed)* |
+| Buyer- or category-relative value input | Pre-registered adoption rule | Not adopted (value x 5 gain below 0.02)* |
+| f4 as a percentile within R(c) | Pre-registered adoption rule | Not adopted (coverage bias reversed)* |
 | R(c) as the ranking | 200 random weightings | Kept as an itemised scorecard only (top-5% Jaccard 0.384) |
-| Autoencoder, Deep SVDD, buyer-supplier graph | Pre-registered | Deferred by a scope decision on 11 Nov; never evaluated |
-| Clip-only days, PCA control | Listed sensitivity analyses | Deferred; never evaluated |
 | SHAP explanations, scorecard, audit trail | Validated SHAP, itemised scorecard, provenance and append-only reviews | Adopted |
+| Autoencoder, Deep SVDD, buyer-supplier graph | Considered and pre-registered | Not evaluated within the project's scope |
+| Clip-only days, PCA reconstruction control | Listed as sensitivity analyses | Deferred; not evaluated |
+| Bulk validation of single bidding (f6) | 50-process manual check in Phase 2 | Not completed: 15 verifiable processes, below the pre-set minimum of 30; f6 kept out of R(c) |
+| Screening against external watchlists | World Bank Debarred Firms, Kenya Gazette, OpenSanctions, considered in Phase 1 | Not implemented |
 
 \* Numerical effects for these two variants are given in [Robustness, Drift and Error Analysis](#robustness-drift-and-error-analysis).
 
 ---
 
-## Problem Statement
-
-Kenya publishes over 260,000 public procurement records through the Public Procurement Regulatory Authority (PPRA), covering national government and all 47 counties. Oversight bodies review contracts by hand and can inspect only a fraction of them. The constraint is no longer access to records: it is the lack of a way to decide which records deserve attention first.
-
-This project builds a risk-triage system that ranks contracts by integrity risk and returns them to an auditor as a prioritised review queue, with the reasons for each flag. The intended users are procurement analysts and investigators at oversight bodies such as the Ethics and Anti-Corruption Commission (EACC) and the PPRA, and civil-society procurement monitors.
-
-The system estimates **review priority, not wrongdoing**. Red-flag indicators are proxies for risk and fire on legitimate contracts as well as irregular ones, so the output informs human judgement rather than constituting a finding.
-
----
-
 ## Task Type and Target
 
-**Unsupervised risk ranking.** The release used in this project contains no verified corruption labels, and no labelled Kenyan dataset was available to the project. Framing this as supervised classification or regression would require inventing labels, making any reported accuracy meaningless.
+**Unsupervised risk ranking.** The release used in this project contains no verified corruption labels, and no labelled Kenyan dataset was available to the project. Framing the task as supervised classification or regression would require inventing labels, which would make any reported accuracy meaningless.
 
-The target $`Y`$ is a composite risk score built from red-flag indicators, following the Corruption Risk Index (CRI) methodology [3, 4]. Each indicator $`f_k`$ lies in $`[0, 1]`$, and the score averages the indicators available for each contract:
+**Unit and cost.** The scoring unit is the awarded contract, because that is what an auditor reviews. The cost that matters is reviewer time. Two budgets are used and kept apart. For the **research comparison**, every model flags the same share, the 5% of contracts it ranks highest in the period being evaluated, so models are compared at an equal review budget. For **operational flagging**, the service applies each model's frozen threshold, the 95th percentile of its training-period scores; because scores drift, this flagged 3.6% (EIF) and 3.1% (IF) of the held-out contracts rather than 5%. Without labels, the relative cost of a missed irregular contract and of an unnecessary review cannot be measured. The 5% level is a design choice, not an optimised trade-off.
+
+**Original design.** Phase 1 defined the target $`Y`$ as a composite risk score built from red-flag indicators, following the Corruption Risk Index (CRI) methodology [3, 4]. Each indicator $`f_k`$ lies in $`[0, 1]`$, and the score averages the indicators available for each contract:
 
 ```math
 R(c) = \frac{\sum_{k \in A(c)} w_k \, f_k(c)}{\sum_{k \in A(c)} w_k}
@@ -148,34 +165,41 @@ R(c) = \frac{\sum_{k \in A(c)} w_k \, f_k(c)}{\sum_{k \in A(c)} w_k}
 
 where $`A(c)`$ is the set of indicators computable for contract $`c`$. Equal weights are the default.
 
-Two components produce the ranking. A **rule-based composite index** $`R(c)`$ supplies transparent, literature-grounded signals and was planned as the primary output. An **Isolation Forest** [7] complements it by detecting contracts that are unusual in the combination of their features, even where no single flag is extreme.
-
 - **Sample size ($`N`$):** 277,325 merged rows; the 109,163 awarded contracts form the scoring unit
 - **Feature count ($`P`$):** 23 raw columns in the merged working table
 - **Target ($`Y`$):** $`R(c) \in [0, 1]`$, the average of the available red-flag indicators
 
-> **Update (November 2026).** The roles changed after model evaluation. The deployed **Extended Isolation Forest** produces the review ranking, with the Isolation Forest kept as a comparison model. $`R(c)`$ is shown as an **itemised red-flag scorecard**, not as the ranking: its top 5% changes considerably under different indicator weights (see [Model Evaluation Protocol](#model-evaluation-protocol)). The text above records the original design.
+Two components were planned: R(c) as the primary, literature-grounded ranking, and an Isolation Forest [7] to find contracts that are unusual in the combination of their features even where no single flag is extreme.
+
+**What was finally deployed.** Model evaluation changed the roles. The **Extended Isolation Forest** produces the review ranking, and the Isolation Forest is kept as a comparison model. R(c) is shown as an **itemised red-flag scorecard**, not as the ranking, because its top 5% changes considerably under different indicator weights (see [Model Evaluation Protocol](#model-evaluation-protocol)).
 
 ---
-
 
 ## Data Provenance and Responsible Use
 
 ### Source and Access
 
 - **Source:** Kenya Public Procurement Regulatory Authority (PPRA), published through the Open Contracting Partnership Data Registry, publication 147 [1], in the Open Contracting Data Standard 1.1 [2].
-- **Licence:** the registry lists no explicit licence. Phase 1 recorded the data as open government data under Executive Order No. 2 of 2018. Publisher permission for hosting and redistribution has **not** been verified.
-- **Use in this project:** research and a temporary, credential-protected demonstration with restricted access.
-- **What the repository holds:** code, documentation, aggregate results, figures and small hand-labelled samples. It does not hold the raw release, the processed tables, the ranked contract lists or the fitted model artefacts. Each user downloads the release from the registry (see [How to Reproduce](#how-to-reproduce)).
-- **`data/labels/`:** hand-labelled validation samples: supplier-name pairs for entity resolution, a single-bidding check and the face-validity review sheet. They contain fields copied from the public release, such as buyer and supplier names. They are kept because the reported validation results depend on them.
-- **Withdrawal:** any record or derived file will be removed on request from the data publisher or an affected party.
+- **What the repository holds:** code, documentation, aggregate results, figures and 14 small sampling and hand-labelled files in `data/labels/`. It does not hold the raw release, the processed tables, the full ranked contract lists or the fitted model artefacts. Each user downloads the release from the registry (see [How to Reproduce](#how-to-reproduce)).
+
+### Data Governance
+
+This is the single governance statement for the repository. Other documents refer to it.
+
+- **Licence and permission.** The registry lists no explicit licence. Phase 1 recorded the data as open government data under Executive Order No. 2 of 2018. Permission from the publisher for hosting or redistributing the release, or information derived from it, has **not** been verified.
+- **Repository visibility.** The repository is public by the owner's decision. The labelled research files in `data/labels/` are kept because the reported entity-resolution, single-bidding and face-validity results depend on them. Ten of the fourteen files contain fields copied from the public release, such as OCIDs, tender titles, buyer and supplier names, values and dates (see [Repository Structure](#repository-structure)). The saved outputs of the Phase 2 notebook contain a few similar records.
+- **What these facts do not establish.** The repository's visibility, the public availability of the source data and the credential protection of the hosted service are not permission from the publisher.
+- **Hosted service.** The dashboard bundle and the serving artefact, both derived from the release, are held in a private registry and served only behind credentials.
+- **Requests.** A request from the publisher or an affected party to remove a record or derived file would be assessed. Removal from the current version of the repository is possible; copies in earlier Git history would need separate handling, because the history is not rewritten as a matter of course.
+- **Explanation image.** The historical SHAP figure in [Explanations](#explanations) shows the model's attributions for one real record, with visible identifying details removed.
 
 ### Responsible Use
 
 - **Review priority, not wrongdoing.** Red-flag indicators fire on legitimate contracts as well as irregular ones. A high score means a contract deserves a human look first.
-- **Data errors rank high.** In the face-validity review, 44 of 91 top-ranked records were coded as likely data errors. The system is as useful for finding data-quality problems as for finding risk.
+- **Data errors rank high.** In the face-validity review, 44 of 91 top-ranked records were provisionally classified as likely data errors. The system is as useful for finding data-quality problems as for finding risk.
+- **Provisional classifications are not findings.** The face-validity codes in `data/labels/` are the owner's provisional manual classifications. They are not findings of wrongdoing, confirmed errors or corruption labels.
 - **Named entities.** Buyers and suppliers in the release are real, named organisations. Scores and flags must not be published or shared as accusations.
-- **Human decision.** Every case status in the dashboard is set by a reviewer. The system is designed not to escalate or clear a contract on its own.
+- **Human decision.** Every case status in the dashboard is set by a reviewer. The system does not escalate or clear a contract on its own.
 - **Historical reference.** The model, preprocessing and thresholds were fitted on 2018 to 2023. Scores for new contracts are relative to that period. The system does not import PPRA data automatically, does not monitor procurement continuously and makes no claim about data freshness.
 
 ---
@@ -402,7 +426,7 @@ Award columns are tested on awarded rows only, tender columns on unique tenders.
 
 Every decision below is justified by a finding in the [Data Overview](#phase-1-data-overview).
 
-> This section records the strategy as designed in Phase 1. Several decisions were changed by Phase 2 evidence; see the [Phase 2 Decision Log](#phase-2-decision-log) for what changed and why.
+This section records the strategy as designed in Phase 1. Phase 2 then implemented it on the real data and changed several decisions where the evidence required; the [Phase 2 Decision Log](#phase-2-decision-log) sets out what changed and why.
 
 ### Scoring Unit
 
@@ -448,7 +472,7 @@ Supplier IDs are not stable firm IDs: 23.76% of normalised names appear under mo
 2. **Fuzzy:** token sort ratio of at least 90 within blocks sharing a first token, to catch spelling variants.
 3. **Confirm:** `identifier_id` in `parties.csv`, present for 100% of supplier parties, confirms or vetoes each candidate merge.
 
-The error rate is estimated on 200 hand-labelled supplier-name pairs (precision and recall). High-risk suppliers are then checked against the [World Bank Debarred Firms list](https://www.worldbank.org/en/projects-operations/procurement/debarred-firms), the [Kenya Gazette](https://new.kenyalaw.org/gazettes/) company register, and the [OpenSanctions](https://www.opensanctions.org/datasets/default/) database of politically exposed persons.
+The error rate is estimated on 200 hand-labelled supplier-name pairs (precision and recall). Phase 1 also proposed checking high-risk suppliers against the [World Bank Debarred Firms list](https://www.worldbank.org/en/projects-operations/procurement/debarred-firms), the [Kenya Gazette](https://new.kenyalaw.org/gazettes/) company register and the [OpenSanctions](https://www.opensanctions.org/datasets/default/) database of politically exposed persons. That screening was considered but not implemented.
 
 ### Feature Engineering
 
@@ -681,7 +705,7 @@ Year cannot serve as an imputation group, because the test years never occur in 
 | Contracts | 228 | 4,592 | 25,260 | 42,505 |
 | Mean $`R(c)`$ | 0.022 | 0.256 | 0.312 | 0.262 |
 
-This challenges two Phase 1 assumptions: that available indicators can simply be averaged, and that a common $`[0, 1]`$ range makes them comparable. For comparability, the original definition is kept and the coverage effect is reported as a limitation. Rescaling $`f_4`$ to a percentile score is planned as a sensitivity analysis.
+This challenges two Phase 1 assumptions: that available indicators can simply be averaged, and that a common $`[0, 1]`$ range makes them comparable. For comparability, the original definition is kept and the coverage effect is reported as a limitation. Rescaling $`f_4`$ to a percentile score was later evaluated under a pre-registered rule and not adopted, because the coverage bias reversed rather than disappeared (see [Robustness, Drift and Error Analysis](#robustness-drift-and-error-analysis)).
 
 ---
 
@@ -717,7 +741,15 @@ All 15 identical-core pairs and 14 of 15 fuzzy pairs were correct; exact binomia
 - Resolution changed $`f_4`$ by more than 0.01 for 1.2% of training and 1.8% of test contracts.
 - The resolver passes 23 synthetic tests, including leakage tests.
 
-> **Update (13 Nov 2026): expanded entity-resolution sample.** The recall of **0.895** above comes from the 59-pair Phase 2 held-out sample. A larger sample, drawn and committed before labelling (160 new pairs, 155 decidable, Option A not re-tuned), gave precision 0.993 and recall **0.634** on the new pairs alone, and precision **0.989** and recall **0.690** (95% interval 0.566 to 0.826) on all 214 decidable pairs combined. Precision is confirmed. Phase 2's recall estimate was optimistic: about a third of same-business candidate pairs are not merged, which can split a supplier's history and understate $`f_4`$. Lowering the threshold to 90 drops precision to 0.69, so it is not a remedy. Source: `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
+**Expanded validation after Phase 2.** The recall of 0.895 rests on 59 held-out pairs. During model evaluation, a larger sample was drawn with a fixed seed from the same strata, committed before labelling, and labelled blind to similarity scores and strata, with Option A not re-tuned (protocol section 7.10). Of 160 new pairs, 155 were decidable.
+
+| Sample | Decidable pairs | Precision | Recall | False-match rate |
+|---|---:|---|---|---:|
+| Phase 2 held-out alone | 59 | 0.981 (0.942 to 1.000) | 0.895 (0.774 to 1.000) | 0.003 |
+| New pairs alone | 155 | 0.993 (0.978 to 1.000) | 0.634 (0.502 to 0.789) | 0.001 |
+| Combined | 214 | 0.989 (0.973 to 1.000) | 0.690 (0.566 to 0.826) | 0.002 |
+
+Stratum-weighted estimates with 95% bootstrap intervals. Precision is confirmed: merged names are almost always the same business. The Phase 2 recall estimate was optimistic. About a third of same-business candidate pairs are not merged, mostly in the 90 to 95 similarity band, which no threshold separates cleanly. Missed merges can split a supplier's history and understate $`f_4`$ for the suppliers concerned; the effect on the IF and EIF rankings was not separately quantified. Lowering the threshold to 90 drops precision to 0.69, so it is not a remedy. Recall covers candidate pairs only (core score 85 or more), so true recall can only be lower. All labels were given by one person. Source: `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
 
 ---
 
@@ -868,7 +900,7 @@ The selection rule was agreed before the grid was run: take the highest mean sta
 
 The four most stable settings lie within 0.005, and the rule selects **400 trees with a subsample of 256** (stability 0.9916).
 
-**Recall differs sharply by anomaly type.** Early signing is detected with recall 0.842, about 17 times chance; value inflation only with recall 0.117. The model is therefore much less sensitive to this synthetic value perturbation. A plausible mechanism is that a fifty-fold increase usually leaves a typical contract inside the normal range of the whole dataset, and the model has no buyer- or category-relative value feature. Subsample size trades off the two types: 256 performs better for the date anomaly, while larger samples perform somewhat better for value inflation. Injected anomalies are synthetic, so recall measures sensitivity to these distortions, not to real corruption.
+**Recall differs sharply by anomaly type.** Early signing is detected with recall 0.842, about 17 times chance; value inflation only with recall 0.117. The model is therefore much less sensitive to this synthetic value perturbation. A plausible mechanism has two parts. Value enters the model clipped to the training 1st and 99th percentiles, then log-transformed and standardised across all contracts. An inflated value therefore either stays inside the ordinary range of large contracts in other categories, or is capped at the 99th percentile, where only the binary `above_p99` flag still distinguishes it. And the model has no buyer- or category-relative value feature. Subsample size trades off the two types: 256 performs better for the date anomaly, while larger samples perform somewhat better for value inflation. Injected anomalies are synthetic, so recall measures sensitivity to these distortions, not to real corruption.
 
 **Final model.** The pipeline was refitted once on the full training period, and the top-5% threshold was fixed on training scores. In the test period, **3.1% of contracts (1,131)** exceed it, against 5.0% in training. This indicates temporal drift whose cause the data cannot attribute: test values are less often extreme, but pre-closure signing is more common. Model scores agree weakly with $`R(c)`$ (Spearman 0.145 in training, 0.219 in test); neither is ground truth, and the two capture different notions of risk. The ranked test-period scores are saved in `results/test_scores.csv`.
 
@@ -886,45 +918,53 @@ Each Phase 1 plan against the Phase 2 execution and the evidence behind it.
 | Benford ($`f_5`$) | At least 100 earlier awards per buyer | **Changed.** Buyer-group fallback, minimum 10 | The strict rule covered 62.6% and excluded small buyers; the fallback covers 92.9% |
 | Pre-closure signing | Captured only inside signed-log days | **Added** a binary flag | Keeps a compliance violation explicit: 5.4% of training and 9.0% of test contracts |
 | Supplier identifier | Veto fuzzy merges with `identifier_id` | **Dropped** | 552,087 identifiers for 552,087 party rows: not a stable company identifier |
-| Entity resolution | Token sort ≥ 90 within first-token blocks | **Changed.** Strip legal forms, then identical cores or core ≥ 95; no blocking; acronym rule rejected | Only 54% of merges at 90 were correct; held-out test precision 0.98 and recall 0.90, against 0.70 and 0.25 for a strict threshold |
+| Entity resolution | Token sort ≥ 90 within first-token blocks | **Changed.** Strip legal forms, then identical cores or core ≥ 95; no blocking; acronym rule rejected | Only 54% of merges at 90 were correct; held-out test precision 0.98 and recall 0.90, against 0.70 and 0.25 for a strict threshold. The expanded sample later gave precision 0.99 and recall 0.69 on 214 pairs |
 | Single bidding ($`f_6`$) | Pending validation | **Kept out** of $`R(c)`$ | 15 of 50 processes verifiable and all 15 agree, but below the pre-specified minimum of 30; open tenders only |
 | Value outliers | IQR detection; winsorise at P99, then $`\log(1 + x)`$ | **Changed.** Zeros as missing; clip at P1 and P99; $`\log(1 + x)`$; new `below_p1` flag | IQR capping would hit 12.7% (21.2% of works); an upper cap alone does not reduce skew; P1 and P99 take skew from 137.48 to −0.23 |
 | Days outliers | Signed log | **Changed.** Clip at P1 and P99, then signed log | A range of −3,911 to 1,499 days widens the range of Isolation Forest split points; all 3,905 early signings stay negative |
 | Collinearity | Screen $`|\rho| \geq 0.85`$, VIF > 10 | **Kept.** $`f_1`$ and $`f_3`$ excluded from the model; pre-closure flag retained | Days and $`f_3`$: $`\rho = -1.00`$; $`f_1`$ is a function of the method; maximum VIF falls from 15.74 to 2.49 |
 | Target tests | Leave-one-out targets | **Kept.** No feature dropped | $`R(c)`$ is a heuristic, not ground truth; all effects ≤ 0.12 except supplier missing, $`r = 0.29`$ |
-| Risk score $`R(c)`$ | Mean of available indicators, no rescaling | **Kept** for comparability; limitation reported; rescaling planned | Scales differ ($`f_4`$ averages 0.005, $`f_3`$ and $`f_5`$ about 0.5), so mean $`R(c)`$ is 0.31 with three indicators against 0.26 with four |
-| Scaling | StandardScaler | **Kept** | Needed for VIF and PCA; Isolation Forest is unaffected by scaling |
+| Risk score $`R(c)`$ | Mean of available indicators, no rescaling | **Kept** for comparability; limitation reported; $`f_4`$ percentile rescaling later evaluated and not adopted | Scales differ ($`f_4`$ averages 0.005, $`f_3`$ and $`f_5`$ about 0.5), so mean $`R(c)`$ is 0.31 with three indicators against 0.26 with four |
+| Scaling | StandardScaler | **Kept** | Needed for VIF and PCA; does not change the axis-aligned Isolation Forest; can change the Extended Isolation Forest, which was evaluated and frozen on these inputs |
 | Pipeline | Pipeline and ColumnTransformer, fitted on training data | **Kept** | 72,585 × 23 to 72,585 × 14 (test 36,399 × 14); no rows lost, no missing values |
 | PCA | Diagnostic only | **Kept.** Original features retained | 11 of 14 components for 90% and 12 for 95%, so little redundancy to remove |
 | Model tuning | Rank stability, five time-ordered folds | **Extended** with anomaly injection; 400 trees, sample 256 | The four most stable settings tied within 0.005; recall broke the tie: date 0.842, value 0.117 |
 
 ---
 
-## Phase 2: Limitations and Next Steps
+## Phase 2: Limitations and Planned Work
 
-**Limitations.**
+**Limitations recorded at the end of Phase 2.**
 
-- No ground-truth corruption labels exist, so neither $`R(c)`$ nor the anomaly score can be validated as a measure of corruption.
+- The release contains no verified corruption labels, so neither $`R(c)`$ nor the anomaly score can be validated as a measure of corruption.
 - $`R(c)`$ depends on which indicators are available for a contract.
 - The model is much less sensitive to inflated values than to early signing.
-- Entity resolution was validated on pairs, by one labeler, on small samples; complete company renamings cannot be detected from names, and recall is measured only within the candidate pairs.
-- Anomalies outside the training range can be clipped, so the flags carry their signal.
+- Entity resolution was validated on pairs, by one labeller, on small samples; complete company renamings cannot be detected from names, and recall is measured only within the candidate pairs.
+- Anomalies outside the training range are clipped, so only the binary flags carry their signal.
 - $`f_6`$ could be verified for only 30% of sampled processes, all of them open tenders.
 - The test period ends in August 2026, so its final year is partial.
 
-**Next steps** (as written for Phase 2; the EIF comparison and SHAP explanations were completed afterwards, see [Model Evaluation](#model-evaluation-protocol) and [Explanations](#explanations)).
+**Planned work and what happened to it.**
 
-- Three sensitivity analyses: $`f_4`$ as a percentile score, clip-only days, and a buyer- or category-relative value feature.
-- A comparison of the Isolation Forest baseline with alternative anomaly detectors, beginning with the Extended Isolation Forest [13], under the same temporal validation and anomaly-injection framework.
-- Bulk validation of single bidding with regulator records, and checks of high-risk suppliers against external watchlists.
-- Explanations of individual anomaly scores with SHAP [14], an itemised red-flag scorecard and an interactive review interface for each flagged contract.
+| Planned after Phase 2 | Outcome |
+|---|---|
+| Comparison with the Extended Isolation Forest [13] | Completed; EIF selected and deployed ([Model Selection and Freeze](#model-selection-and-freeze)) |
+| SHAP explanations of individual scores [14] | Completed and validated offline for the frozen test period ([Explanations](#explanations)) |
+| Buyer- or category-relative value feature | Evaluated; not adopted |
+| $`f_4`$ as a percentile score | Evaluated; not adopted |
+| Clip-only days | Deferred; not evaluated |
+| Bulk validation of single bidding with regulator records | Not completed |
+| Checks of high-risk suppliers against external watchlists | Considered; not implemented |
+| Itemised red-flag scorecard | Implemented in the API and the dashboard |
+| Interactive review interface | Implemented as the ProcureLens dashboard |
+
+Other model families (an autoencoder, Deep SVDD and a buyer-supplier graph model) were pre-registered but not evaluated within the project's scope.
 
 ---
 
-
 ## Model Evaluation Protocol
 
-After Phase 2, new models were compared under a protocol committed before any of them ran (`model_evaluation/MODEL_EVALUATION_PROTOCOL.md`). Full results are in `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
+Phase 2 left a tuned Isolation Forest as the baseline. The next stage compared it with alternative models under a protocol committed before any of them ran (`model_evaluation/MODEL_EVALUATION_PROTOCOL.md`). Later changes were logged in the protocol's deviations log, never made as silent edits. Full results are in `model_evaluation/MODELS_AND_EVALUATION_SPRINT_SUMMARY.md`.
 
 - **Validation:** five chronological folds inside the training period (2018 to 2023), seeds 0 and 1. The 2024 to 2026 test period was kept for one final evaluation of frozen choices.
 - **Seed stability:** Spearman correlation between the scores of seed 0 and seed 1 on each validation fold. Required to be at least 0.95.
@@ -933,6 +973,9 @@ After Phase 2, new models were compared under a protocol committed before any of
 - **Tie margin:** a model must lead on primary recall by more than 0.02 to rank above another.
 - **R(c) weight stability:** R(c) was recomputed under 200 random indicator weightings. Its top 5% changed considerably, so R(c) is presented as an itemised scorecard rather than a single ranking.
 - **Synthetic recall measures sensitivity to artificial distortions. It does not measure corruption detection.**
+- **Split boundaries and temporal leakage.** Unsupervised models can still leak information from the future, through fitted statistics or history features. Two controls address this. First, every fitted component (indicator references, supplier clusters, imputation values, clip bounds, encoders, scaler, models and thresholds) is fitted on the training part of each fold, and on 2018 to 2023 for the final models. Second, history features use only awards with strictly earlier tender closing dates, with same-day awards excluded. Folds and the final split are by tender closing date. **No purge or embargo window was applied.** The controls hold in event time only. Point-in-time availability was not verified: when each record became public was not reconstructed, and some fields of a contract, such as its signing date and status, are observed after its tender closing date and can fall after the period boundary. These limits are recorded in [Limitations and Future Work](#limitations-and-future-work).
+- **Scores, thresholds and calibration.** Anomaly scores rank contracts by how unusual they are. Without outcome labels they cannot be validated or calibrated as probabilities of corruption. Each model flags contracts above the 95th percentile of its own training-period scores; that threshold was fixed before the test period was scored and was never recalibrated. The dashboard's "more unusual than 97% of reference contracts" is an empirical percentile against training scores. It is not a probability of corruption or of wrongdoing.
+- **Uncertainty.** Entity resolution is reported with bootstrap and exact binomial intervals; ranking stability with bootstrap and jackknife resampling; held-out recall with its sampling error. No significance test of the difference between EIF and IF was run.
 
 **Four kinds of history, kept apart.**
 
@@ -1009,7 +1052,7 @@ Injection recall at the test 95th percentile (5% flagged, comparable with valida
 - **Why EIF stays deployed.** The selection rules were committed before the test, which was for reporting only. Changing the deployed model after seeing test results would turn the held-out period into a selection set. EIF was the pre-registered winner, met both deployment targets and performed about as well as the baseline on held-out data.
 - **Not fully blind:** the Phase 2 baseline's test results were known before this run. The baseline's configuration was not changed, but prior exposure means the comparison cannot be called blind, and an influence on design choices made after Phase 2 cannot be ruled out.
 
-**Face validity (descriptive only).** The project owner manually classified 91 top-ranked fold 5 validation records under a coding guide committed before coding: 44 likely data errors, 47 unexplained, 0 with a plausible legitimate reason, 0 with a publicly reported concern. These are provisional classifications, not confirmed errors or corruption labels, and they did not influence the model ranking.
+**Face validity (descriptive only).** The project owner manually classified 91 top-ranked fold 5 validation records under a coding guide committed before coding: 44 likely data errors, 47 unexplained, 0 with a plausible legitimate reason, 0 with a publicly reported concern. These are provisional classifications, not confirmed errors, corruption labels or findings of wrongdoing, and they did not influence the model ranking. Details are in [Robustness, Drift and Error Analysis](#robustness-drift-and-error-analysis).
 
 ---
 
@@ -1025,6 +1068,8 @@ Injection recall at the test 95th percentile (5% flagged, comparable with valida
 | EIF oblique-split ablation (`ndim` 1 control) | stability 0.9921, primary recall 0.486, top-5% Jaccard 0.843 with the IF: behaves like the baseline, consistent with the gain coming from oblique splits (supporting evidence, not proof of cause) |
 
 **What the rankings contain.** In the IF's validation top 5%, the decision-period indicator fires on 78% of contracts and pre-closure signing on 77%, so timing dominates. In R(c)'s top 5%, 43% are direct awards.
+
+**Shortcut checks.** Two design choices guard against circular shortcuts. Indicators $`f_1`$ and $`f_3`$ are not model inputs, because they duplicate the procurement method and the signing interval ($`\rho = -1.00`$ for days and $`f_3`$). Association with R(c) is never used to select features, because R(c) is built from the same indicators. The remaining shortcut risk is in the data itself: recording errors look unusual, so they rank high (see the face-validity results below).
 
 **Feature variants (not adopted).** Both were pre-registered on 9 Nov 2026, before any run. Both adoption rules failed, so the 14 inputs and R(c) stayed as frozen.
 
@@ -1063,7 +1108,7 @@ These figures were checked against the original saved outputs in `results/model_
 
 On the held-out period, two-sample KS statistics against training were 0.150 (IF), 0.136 (EIF), 0.136 (RRF) and 0.087 (R(c)). Monthly volume falls below 1,000 contracts from April 2025 (reporting lag is possible but unverified), and nine records have closing dates in October to December 2026, beyond the stated coverage. Among months with at least 100 contracts, monthly flag shares ranged from 0.2% to 7.9% (IF) and 0.7% to 10.9% (EIF). The cause of the drift is not established; thresholds were not recalibrated, so workload should be planned from the observed share.
 
-**Face validity by list.** The project owner made every classification decision manually, under a guide committed before coding (`model_evaluation/FACE_VALIDITY_CODING_GUIDE.md`). Pass 1 coded likely data errors from the record alone, with no search. In Pass 2 the project owner personally conducted a limited public-web search for each remaining record, capped at five minutes, for contract-specific evidence; no search changed a code. See the dated methodological clarification in [deployment/STATUS.md](deployment/STATUS.md#2-decisions-since-the-freeze). The codes are provisional classifications, not labels:
+**Face validity by list.** The project owner made every classification decision manually, under a guide committed before coding (`model_evaluation/FACE_VALIDITY_CODING_GUIDE.md`). The 91 records are the IF top 50 and the R(c) top 50 of fold 5 validation, 9 of them in both lists; the guide asked for the list ranks to be hidden while coding. Pass 1 coded likely data errors from the record alone, with no search. In Pass 2 the owner personally conducted a limited public-web search for each remaining record, looking for contract-specific evidence. The guide set a limit of five minutes per record for that search. The coding records do not record the actual duration of each search. The guide also estimated about four to five hours for the whole coding exercise, which includes reading every record. No search changed a code. The owner's searches were made without AI assistance; the earlier wording in the frozen selection record is corrected in [deployment/STATUS.md](deployment/STATUS.md). The codes are provisional classifications, not labels and not findings of wrongdoing:
 
 | Code | IF top 50 | R(c) top 50 | All 91 |
 | --- | ---: | ---: | ---: |
@@ -1072,7 +1117,7 @@ On the held-out period, two-sample KS statistics against training were 0.150 (IF
 | Plausible legitimate reason | 0 | 0 | 0 |
 | Publicly reported concern | 0 | 0 | 0 |
 
-**Failure regimes and gaps.** The anomaly models surface recording errors as readily as procurement risk, and value inflation within a plausible range is weakly detected. Flag rates were not sliced by category, method or buyer size; that subgroup analysis has not been done.
+**Failure regimes and gaps.** The anomaly models surface recording errors as readily as procurement risk, and value inflation within a plausible range is weakly detected. Error analysis is by time (folds, months), by distortion type, by indicator coverage and by list (IF against R(c)). Flag rates were not sliced by category, procurement method or buyer size; that subgroup analysis has not been done.
 
 ---
 
@@ -1179,9 +1224,18 @@ Within shared OCIDs, supplier names differ in 2,403, award values in 2,667 and s
 
 `serving/export_artifacts.py` refits the frozen IF and EIF on the training period exactly as the final evaluation did, then saves one artefact (`models/serving_bundle.joblib`, not tracked) with metadata in `models/serving_bundle.json` (tracked, no contract records). Artefact SHA-256: `2082c9f82531e44e04fa75ae43db9e275c783762c7992c2c6c20f12d1361cb87`.
 
-**Lookup history (corrected statement).** Supplier concentration (f4) and Benford deviation (f5) depend on a buyer's earlier awards. In the frozen final run, each test contract used **all awards with strictly earlier tender closing dates**, training awards and earlier test-period awards alike, with same-day awards excluded. The serving artefact therefore holds the 72,585 training awards plus the 36,399 test-period awards as lookup history. Ordering uses the event date (tender closing), not the date a record was published. An earlier note stating that serving history excludes 2024 to 2026 awards was wrong and is superseded by this one.
+### Historical Reference and Lookup History
 
-**What stays fixed.** The fitted models, preprocessing, ECDF references for f3 and the percentiles, and both thresholds are those fitted on 2018 to 2023. Extending the history changes no fitted state; a content hash of the fitted state is checked before saving.
+Supplier concentration (f4) and Benford deviation (f5) depend on a buyer's earlier awards. Two kinds of history are kept apart.
+
+- **Fitted references (training only).** The models, preprocessing, ECDF references for f3 and the percentiles, clip bounds, imputation values, supplier clusters and both thresholds are fitted on 2018 to 2023 and never refitted.
+- **Lookup history (fixed at the end of the release).** In the frozen final run, each test contract used **all awards with strictly earlier tender closing dates**, training awards and earlier test-period awards alike; awards closing on the same day are excluded. The serving artefact holds the same history: the 72,585 training awards plus the 36,399 test-period awards. It is fixed and is not updated by contracts scored later.
+
+Ordering uses the event date (tender closing), not the date a record was published. When each record actually became public was not reconstructed, so a history feature can include records an auditor could not yet have seen at the time.
+
+**What stays fixed.** Extending the lookup history changes no fitted state; a content hash of the fitted state is checked before saving.
+
+### Scoring and Parity Gates
 
 **Scoring a new contract.** Each contract is scored on its own. Incoming rows receive negative indices so they can never collide with history rows, and contracts in the same request do not see each other.
 
@@ -1400,14 +1454,14 @@ Auditor-mode pages no longer repeat the training period. The priority panel read
 - The model comparison reports the held-out tie and its caveats, citing the evaluation records. It keeps the equal-budget research comparison (5% each) apart from operational flagging at the frozen thresholds (EIF 3.6%, IF 3.1%).
 - Methodology and limitations separates fitted references (training only) from the serving history used by f4 and f5 (strictly earlier awards in the release, including earlier test-period awards), states that the release ends in August 2026 and is not updated by imports, and describes face-validity codes as likely data errors, not confirmed ones.
 
-**Storage.** Append-only JSON-lines events behind one interface with two backends. *Local* (default): a file with a lock; in the hosted demo it is temporary container storage, cleared on restart. *Blob* (`TRIAGE_STORE=blob`): one Azure append blob reached through a managed identity, with no keys or connection strings. Each blob write is conditional on the blob's current length, so concurrent writers cannot interleave, and a retried event id is recognised. The Blob backend is tested against an in-memory double and has been enabled on Azure (see [Deployment](#deployment)). Append-only behaviour is enforced by the application; the blob is not an immutable or cryptographically tamper-proof ledger. Workspace data is kept until evaluations end, then exported and deleted.
+**Storage.** Append-only JSON-lines events behind one interface with two backends. *Local* (default): a file with a lock; in the hosted demo it is temporary container storage, cleared on restart. *Blob* (`TRIAGE_STORE=blob`): one Azure append blob reached through a managed identity, with no keys or connection strings. Each blob write is conditional on the blob's current length, so concurrent writers cannot interleave, and a retried event id is recognised. The Blob backend is tested against an in-memory double and has been enabled on Azure (see [Deployment](#deployment)). Append-only behaviour is enforced by the application; the blob is not an immutable or cryptographically tamper-proof ledger. Export and deletion of workspace data are part of the decommissioning procedure in `deployment/AZURE_DEPLOYMENT.md`.
 
 **Tests.**
 
 - Version 4.1 on the owner's Mac: 173/173 (workspace logic and store 77/77, Blob backend 15/15, research-area app checks 28/28, workspace app checks 53/53), plus the real-service example check.
 - Version 4.2 on the owner's Mac: 177/177 (workspace logic and store 79/79, Blob backend 15/15, research-area app checks 28/28, workspace app checks 55/55), after a test fix that compares the date filter with the UTC date rather than the local date near midnight. The v4.2 dashboard images were built on the owner's Mac: ARM64 `88c80d62ac9f` (59 s), AMD64 `a882a5457e13` (61 s). Both are retained as fallbacks.
 - Version 4.3 on the owner's Mac (29 Nov 2026): 185/185 (workspace logic and store 79/79, Blob backend 15/15, research-area app checks 28/28 run in research mode, workspace app checks 63/63 covering both modes, the route guards and the UTC date fix). The same counts were seen in the development sandbox.
-- Clean clone (29 Nov 2026): 339/339 across nine test files, Python 3.13.18, macOS ARM64. Cloud results are in [Deployment](#deployment).
+- Fresh clean clone and environment (29 Nov 2026): 339/339 across nine test files, Python 3.13.18, macOS ARM64. Cloud results are in [Deployment](#deployment).
 
 **Design compromises.** The theme uses Streamlit's own options (colours, badges, bordered panels), not custom CSS, so it survives Streamlit updates. Amber text on white fails contrast guidance, so amber is used for badge and cell backgrounds with dark text. A CSV cell cannot tell "not reported" from empty text, so empty text is written as `[empty]`. Streamlit's fixed space above page titles is left as it is, because changing it needs custom CSS. The frozen dashboard bundle is stored as CSV, which turns an empty supplier name into a missing one; such a historical record can therefore not match an import that uses `[empty]`.
 
@@ -1415,7 +1469,7 @@ Auditor-mode pages no longer repeat the training period. The priority panel read
 
 ## Deployment
 
-**Status, 29 Nov 2026.** Both applications are deployed on Azure Container Apps and verified with the checks below. Results are as observed by the owner; nothing in this section is an estimate unless it says so. Cloud addresses and credentials are shared privately with authorised reviewers and are not in this repository.
+Both applications are deployed on Azure Container Apps and were verified on 29 Nov 2026 with the checks below. Results are as observed by the owner; nothing in this section is an estimate unless it says so. The dashboard address is given under [Live Demonstration](#live-demonstration). The API address and all credentials are shared privately and are not in this repository. Operational records and the step-by-step deployment and decommissioning procedures are in `deployment/STATUS.md` and `deployment/AZURE_DEPLOYMENT.md`.
 
 ### Configuration
 
@@ -1428,7 +1482,7 @@ Auditor-mode pages no longer repeat the training period. The priority panel read
 | Image pulls | user-assigned identity `id-procurelens-pull` with AcrPull on the registry only |
 | Secrets | API key and dashboard passphrase as Container Apps secrets; by design not written to images, the repository or application logs (checked by targeted searches, not an exhaustive audit) |
 | API | `/docs` and `/openapi.json` disabled (`TRIAGE_DOCS=0`); `X-API-Key` on every route except `/health` |
-| Dashboard | hosted mode (fails closed without a passphrase); display mode set by the administrator through `TRIAGE_MODE` (a display setting, not access control). **Auditor mode is the default**; research mode is switched on separately to show the scientific evidence. The switch back to auditor mode was verified on 29 Nov: the owner confirmed it worked and desktop screenshots show the four intended navigation entries, EX-002 and its retained review history |
+| Dashboard | hosted mode (fails closed without a passphrase); display mode set by the administrator through `TRIAGE_MODE` (a display setting, not access control). **Auditor mode is the default**; research mode is switched on separately to show the scientific evidence |
 | Workspace storage | Azure Blob Storage, see below |
 
 ### Persistent workspace storage
@@ -1483,7 +1537,9 @@ The review-conflict test verifies the application's optimistic concurrency check
 | Scenario | Timed requests | Client p50 | Client p95 | Client p99 | Server p50 | Server p95 | Failures |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | One contract per request | 100 | 717.6 ms | 819.2 ms | 819.7 ms | 247.1 ms | 257.0 ms | 0 |
-| 20 contracts per request | 20 | 8,354.1 ms | 8,791.6 ms | 8,803.4 ms | 7,786.4 ms | 8,298.7 ms | 0 |
+| 20 contracts per request | 20 | 8,354.1 ms | 8,791.6 ms | 8,803.4 ms* | 7,786.4 ms | 8,298.7 ms | 0 |
+
+\* With only 20 timed batch requests, the p99 is effectively the maximum (8,806.4 ms) and should not be read as a stable tail estimate.
 
 - These figures describe this sequential workload only, not concurrent capacity.
 - Client time includes the network path from the owner's location, TLS set-up for each new connection and request handling; the parts were not measured separately.
@@ -1497,7 +1553,7 @@ The review-conflict test verifies the application's optimistic concurrency check
 | CPU | 0.004 cores | 0.13 cores |
 | Memory working set | 419.4 MB | 493.4 MB |
 
-**Cost.** An Azure billing view on 29 Nov showed USD 0.37 for Container Registry and USD 0.05 for Container Apps, USD 0.42 in total, with USD 99.58 of student credit remaining. It predates the storage account, and Azure billing can lag. The earlier estimate (about USD 13 expected, about USD 31 if both applications were always active, to 11 Dec; see `deployment/AZURE_DEPLOYMENT.md`) is still an estimate. A USD 25 monthly budget exists; its alert thresholds are not yet confirmed.
+**Cost.** An Azure billing view on 29 Nov showed USD 0.37 for Container Registry and USD 0.05 for Container Apps, USD 0.42 in total, with USD 99.58 of student credit remaining. It predates the storage account, and Azure billing can lag. The pre-deployment estimate (about USD 13 expected, about USD 31 if both applications were always active, over the planned demonstration period; see `deployment/AZURE_DEPLOYMENT.md`) remains an estimate. A USD 25 monthly budget is configured. Costs after the storage account was added have not been measured.
 
 **Security scope.** These are targeted functional checks, not a penetration test or a security audit. Both applications have external HTTPS addresses protected by application-level authentication (API key, shared passphrase); there is no private-network isolation. No claim of comprehensive security testing or production readiness is made.
 
@@ -1505,106 +1561,270 @@ The review-conflict test verifies the application's optimistic concurrency check
 
 | Kind | What it covers |
 | --- | --- |
-| Independent clean clone | 339/339 checks across nine test files, from a fresh clone and environment (29 Nov 2026) |
+| Fresh clean clone | 339/339 checks across nine test files, from a fresh clone and a new environment on the owner's machine (29 Nov 2026) |
 | Development environment | earlier test runs on the owner's machine (for example `test_final_eval.py` 50/50 and the research test files), not repeated in the clean clone |
 | Inference parity against Azure | 70/70 contracts matched the official frozen outputs |
 | Targeted operational and security checks | the API and dashboard checks above; not a penetration test or security audit |
 | Owner-reported observations | for example the iPhone access; recorded as reported, without screenshots |
-| Not verified | listed below; no claim is made |
+| Not verified | listed in [Limitations and Future Work](#limitations-and-future-work); no claim is made |
 
-### Not yet verified
-
-- Mobile use beyond the checks above. On narrow screens some tables need horizontal scrolling; the SHAP bars did not appear in the Android screenshots, though the text explanations did; the Android phone had loading problems on its cellular connection (cause not established); imports and new scoring were not tested from a phone. This is not a claim of full mobile compatibility.
-- Budget alert thresholds, and costs after the storage account was added.
-- Simultaneous low-level blob appends in the cloud (covered only by the in-memory tests).
-- Publisher permission for hosting and redistribution (see below), and the decision on repository visibility and the record-level files in `data/labels/`.
-
-The versioned project milestone is tagged `submission-2026-11-29` (commit `4d3e653`). The verified deployment documentation was added afterwards, in `608a7d4`.
-
-**Data governance.** The dashboard bundle and serving artefact, both derived from the PPRA release, are hosted only for a temporary, credential-protected demonstration with restricted access. See [Data Provenance and Responsible Use](#data-provenance-and-responsible-use) for the licence limitation.
-
-**Hand-labelled samples in the repository.** The files in `data/labels/` were committed during Phase 2 and model evaluation and are read by `phase2_implementation/notebooks/pipeline_execution.ipynb`, `model_evaluation/er_expanded.py` and `model_evaluation/face_validity.py`. Ten of the fourteen hold record-level information from the release: supplier-name pairs, buyer and supplier names, OCIDs, tender ids and titles, award values and dates. The face-validity sheet also holds the owner's provisional codes, notes and a few public web links about named contracts. They are kept because the reported entity-resolution and face-validity results depend on them, and any request for withdrawal must be assessed, including copies in Git history. The repository is currently public; repository visibility and these files remain open decisions. Restricting access to authorised reviewers is recommended; that would not establish publisher permission either.
-
-At the planned end of the demonstration period (December 2026), the shared API key will be retired, workspace data exported and deleted, and the Azure resource group removed, subject to the owner's confirmation. The repository is currently public; whether it stays public, and what happens to the record-level files in `data/labels/`, are open decisions. The historical SHAP figure in the Explanations section contains model attributions for one record with visible identifying details removed. This does not establish permission for redistribution of derived information.
+The versioned project snapshot is tagged `submission-2026-11-29` (commit `4d3e653`). Later documentation, including the verified deployment record, was added in separate commits; the tag was not moved.
 
 ---
 
-## System Limitations
+## Limitations and Future Work
 
-- **No ground truth.** Neither R(c) nor the anomaly scores can be validated as measures of corruption.
-- **Weak on value inflation.** Value x 5 recall is near chance for every model.
-- **No retraining.** Scores for contracts after August 2026 are relative to 2018 to 2023. Drift lowers scores, so fewer contracts may be flagged than the 5% design rate.
-- **History is fixed.** The lookup history ends with the release. A new contract's buyer history does not include awards not in the release.
+### Scientific limitations
+
+- **No ground truth.** The dataset used contains no verified corruption labels, so neither R(c) nor the anomaly scores can be validated as measures of corruption. Synthetic recall measures sensitivity to artificial distortions only.
+- **Synthetic anomalies are simple.** The injected distortions (value x 50, value x 5, signing 200 days early) are single-field changes to copies of real contracts. Real irregularities can be subtler or combine several fields.
+- **Weak on value inflation.** Value x 5 recall is near chance for every model, and value x 50 recall is about 0.21 at the test. Clipping at the training 99th percentile and the absence of a relative-value input are the likely reasons; the relative-value variants tested did not pass their adoption rule.
+- **Held-out tie and prior exposure.** EIF's validation lead did not replicate on the held-out period, and the baseline's test results were known from Phase 2, so the comparison is not fully blind.
+- **Entity resolution.** Recall is 0.690 on 214 labelled pairs and covers candidate pairs only; all labels come from one person. Missed merges can understate supplier concentration (f4); the effect on the rankings was not quantified.
+- **R(c) coverage bias.** R(c) depends on which indicators are available for a contract, and its top 5% changes considerably under different weights.
+- **Drift and frozen thresholds.** Scores fall over time, already inside the training period, so fewer than 5% of test contracts cross the training thresholds (EIF 3.6%, IF 3.1%). Thresholds are deliberately not recalibrated; review workload should be planned from the observed share. The cause of the drift is not established.
+- **Event time, not publication time.** Leakage controls order records by tender closing date, and no purge window was applied. When each record actually became public was not reconstructed, so history features may use records an auditor could not yet have seen, and fields observed after tender closing (such as the signing date) can fall after a period boundary. Point-in-time availability was not verified.
+- **Data errors rank high.** 44 of 91 top-ranked records were provisionally classified as likely data errors, so part of the review queue is data-quality work.
+- **No subgroup slicing.** Flag rates were not analysed by procurement category, method or buyer size.
+- **Single bidding (f6) unvalidated.** Only 15 of 50 sampled processes could be verified, below the pre-set minimum of 30, so f6 is not used.
+
+### Operational limitations
+
+- **Fixed historical reference.** Scores for contracts after August 2026 are relative to 2018 to 2023, and the lookup history ends with the release. A new contract's buyer history does not include awards outside the release. There is no retraining.
+- **Explanations are offline only.** SHAP attributions exist for the frozen test-period bundle. Live scores carry the indicator scorecard and rule-based screening checks, not SHAP values.
 - **Identity.** OCIDs are not unique contract identities, so historical matching uses the nine scoring inputs. Identical inputs do not prove two records are the same award.
-- **Explanations are offline only.** Live scores carry no SHAP values.
-- **Shared access.** One passphrase and one API key; reviewer names are self-declared. Both applications are reachable on the internet over HTTPS behind application-level authentication, not a private network.
+- **Shared access.** One passphrase and one API key; reviewer names are self-declared. Both applications are reachable on the internet over HTTPS behind application-level authentication, not a private network. Security testing was targeted, not a penetration test or audit.
 - **Audit record.** Append-only behaviour is enforced by the application, not by the storage; the workspace is not a tamper-proof ledger.
+- **Concurrent storage writes.** The application's optimistic concurrency check was verified on Azure. Simultaneous low-level blob appends were tested only against an in-memory double, not in the cloud.
+- **Mobile use.** Checked on one Android phone (screenshots) and one iPhone (owner-reported). On narrow screens some tables need horizontal scrolling; the SHAP bars did not appear in the Android screenshots, though the text explanations did; the Android phone had loading problems on its cellular connection, cause not established; imports and new scoring were not tested from a phone. Full mobile compatibility is not claimed.
+- **Latency and capacity.** Latency was measured for one sequential client. Concurrent capacity was not measured, and the cause of slower batch scoring on Azure was not investigated.
 - **Restart method.** Revision restart is refused in this Azure environment; the application is stopped and started instead.
-- **Data permissions.** See [Data Provenance and Responsible Use](#data-provenance-and-responsible-use). Access to the hosted prototype remains restricted.
-- **Event time, not publication time.** Leakage controls order records by tender closing date. When each record actually became available was not reconstructed, so history features may use records an auditor could not yet have seen.
+- **Data governance.** Publisher permission for hosting and redistribution has not been verified (see [Data Governance](#data-governance)).
+
+### Future work
+
+These items were considered during the project but are outside its completed scope. None is in progress.
+
+- Subgroup analysis of flag rates by category, method and buyer size, using the frozen outputs.
+- Reconstructing publication times, so that history features reflect what was available in real time.
+- A relative-value or category-aware representation of contract value, evaluated under a new pre-registered rule.
+- The pre-registered but unevaluated model families: an autoencoder, Deep SVDD and a buyer-supplier graph model.
+- Bulk validation of single bidding with regulator records.
+- Screening high-risk suppliers against external watchlists (World Bank Debarred Firms, Kenya Gazette, OpenSanctions), as context for reviewers rather than as model inputs.
+- A threshold policy for drift, such as periodic review of the flagged share against reviewer capacity.
 
 ---
 
 ## Repository Structure
 
+This guide lists every important file, what it does and why it is kept. Methods and results are explained in the sections above; this section only points to them.
+
 ```text
 kenya-procurement-triage/
-├── README.md                              # Full project narrative (this file)
-├── requirements.txt                       # Pinned research dependencies
-├── Dockerfile, .dockerignore              # Scoring API image (private registry only; allowlist build context)
-├── Dockerfile.dashboard(.dockerignore)    # ProcureLens dashboard image (private registry only)
-├── .streamlit/config.toml                 # Dashboard theme and server settings
-├── data/
-│   ├── raw/                               # OCDS release, downloaded by each user (not tracked)
-│   ├── processed/                         # Placeholder (not tracked)
-│   └── labels/                            # Hand-labelled validation samples (record-level fields; see Deployment)
-├── phase1_strategy/                       # Phase 1 report (PDF) and data_overview.py
-├── phase2_implementation/                 # Phase 2 report (PDF) and notebooks/pipeline_execution.ipynb
-├── src/                                   # Pipeline: data.py, features.py, entity_resolution.py, transformers.py,
-│                                          #   pipeline.py, tuning.py, diagnostics.py, constants.py, baseline.py
-├── model_evaluation/
-│   ├── MODEL_EVALUATION_PROTOCOL.md       # Pre-registered protocol, amendments and deviations log
-│   ├── MODELS_AND_EVALUATION_SPRINT_SUMMARY.md  # Results log, including the final run
-│   ├── MODEL_SELECTION_FREEZE.md          # Selection record and face validity
-│   ├── FACE_VALIDITY_CODING_GUIDE.md      # Coding guide, committed before coding
-│   ├── model_freeze.json, freeze_dryrun.json  # Frozen configuration and its rehearsal
-│   ├── harness.py, eif_eval.py, rrf*.py   # Shared harness and model experiments
-│   ├── bootstrap_eval.py, r_reweighting_eval.py, naive_count_*.py, drift_eval.py
-│   ├── relative_value*.py, f4_percentile*.py, er_expanded.py, face_validity.py
-│   ├── explain_checks.py, explain_eval.py, indicator_scores.py, fold5.py, cp1_reproduce.py
-│   └── final_eval.py                      # The one-time held-out evaluation: already run, never rerun
-├── serving/                               # core.py, export_artifacts.py, schema.py, api.py,
-│                                          #   check_schema.py, check_endpoint.py, benchmark.py
-├── dashboard/                             # ProcureLens: app.py, workspace.py, store.py, views_*.py, live.py,
-│                                          #   api_client.py, access.py, indicators.py, content.py, theme.py,
-│                                          #   check_example.py, bundle builders and the original review MVP
-├── deployment/
-│   ├── AZURE_DEPLOYMENT.md                # Cost estimate, staged Azure commands, gates, storage, retirement
-│   └── STATUS.md                          # Project log: status, decisions and open items
-├── models/                                # baseline_iforest_400_256.json, serving_bundle.json (metadata only)
-├── benchmarks/                            # Local Docker and Azure latency results (JSON)
-├── docs/
-│   ├── images/                           # Screenshots and summary charts
-│   └── evidence/                         # Original aggregate feature-variant output copies
-├── tests/                                 # 17 self-running test files (synthetic data)
-├── results/                               # Generated outputs (not tracked)
-└── figures/                               # Phase 1 and Phase 2 diagnostic figures, 300 DPI
+├── README.md, requirements.txt, .gitignore
+├── Dockerfile, .dockerignore                      # scoring API image
+├── Dockerfile.dashboard, Dockerfile.dashboard.dockerignore, .streamlit/   # dashboard image
+├── phase1_strategy/          # Phase 1 report and raw-data overview
+├── phase2_implementation/    # Phase 2 report and analysis notebook
+├── data/                     # raw/ and processed/ (not tracked), labels/ (14 sampling and labelled files)
+├── src/                      # shared pipeline package
+├── figures/                  # charts generated by the Phase 1 and Phase 2 code
+├── model_evaluation/         # protocol, freeze record and evaluation scripts
+├── models/                   # metadata of the fitted artefacts (artefacts not tracked)
+├── serving/                  # scoring core, API and serving checks
+├── dashboard/                # ProcureLens application
+├── tests/                    # 17 self-running test files
+├── benchmarks/               # latency measurements
+├── deployment/               # operational status and Azure procedures
+└── docs/                     # README images and reviewed aggregate evidence
 ```
 
-Not tracked: `data/raw/`, `results/`, `workspace_data/`, `*.joblib`, `*.csv.gz` and `.env` files. Fitted artefacts and record-derived bundles are kept only on the owner's machine and in private images.
+Not tracked: `data/raw/`, `data/processed/`, `results/`, `workspace_data/`, `*.joblib`, `*.csv.gz` and `.env` files. Fitted artefacts and record-derived bundles are kept only on the owner's machine and in private images. The empty `.gitkeep` files keep folders that the code expects.
+
+### Root files
+
+| File | What it does | Why it is kept |
+| --- | --- | --- |
+| `README.md` | The full project account (this file) | Central documentation |
+| `requirements.txt` | Research environment. Pinned except `rapidfuzz>=3.9` and `jupyter>=1.0`; the two image requirement files pin exact versions | Step 1 of [How to Reproduce](#how-to-reproduce) |
+| `.gitignore` | Keeps raw data, results, artefacts, workspace records and secrets out of Git. Allows only the CSVs in `data/labels/` and the two named CSVs in `docs/evidence/` | Data protection |
+| `Dockerfile` | Two-stage build of the scoring API image; non-root user, health check, build fails if the artefact cannot score | Rebuilds the deployed API ([Docker Image and Latency](#docker-image-and-latency)) |
+| `.dockerignore` | Allowlist: only 17 named files reach the API build | Keeps data, results, notebooks, tests and `.env` out of the image |
+| `Dockerfile.dashboard` | Build of the dashboard image with the frozen bundle; fails if a bundle hash differs. Its defaults use temporary workspace storage; on Azure, Blob storage is switched on through environment settings (`TRIAGE_STORE=blob`), without a rebuild | Rebuilds the deployed dashboard |
+| `Dockerfile.dashboard.dockerignore` | Allowlist for the dashboard build: the 14 application modules, the dashboard requirements file, `config.toml` and the five bundle files | Same purpose as `.dockerignore` |
+| `.streamlit/config.toml` | Dashboard server settings (localhost only, 1 MB uploads, no usage statistics) and theme | Copied into the dashboard image |
+
+### `phase1_strategy/` and `phase2_implementation/`
+
+| File | What it does | Why it is kept |
+| --- | --- | --- |
+| `phase1_strategy/Phase1_Strategy_Report.pdf` | Phase 1 report: raw-data audit and preprocessing strategy | Record of the original design |
+| `phase1_strategy/data_overview.py` | Reads the raw release, prints the Phase 1 statistics and writes the six `figures/eda_*` charts | Reproduces [Phase 1: Data Overview](#phase-1-data-overview) (B2) |
+| `phase2_implementation/Phase2_Implementation_Report.pdf` | Phase 2 report: implementation and audit of the design | Record of the implemented method |
+| `phase2_implementation/notebooks/pipeline_execution.ipynb` | Phase 2 analysis, executed top to bottom: missingness, indicators, entity resolution, single bidding, outliers, collinearity, target tests, pipeline, PCA and tuning. Writes the eight `figures/fig*` charts, `results/test_scores.csv` and five sampling files in `data/labels/` (see B3) | Evidence for every Phase 2 decision. Its saved outputs include local file paths and a few record-level rows |
+
+### `data/`
+
+`data/raw/` holds the downloaded release and `data/processed/` is a placeholder; neither is tracked. `data/labels/` holds the samples drawn for manual checking and the owner's manual labels. Samples were drawn by code with fixed rules or seeds and committed before labelling; the owner labelled each one personally. Labels for entity resolution used the names and targeted web searches; the single-bidding check used the public procurement portal.
+
+| File | Contents | Selection and labelling | Used by |
+| --- | --- | --- | --- |
+| `entity_pair_strata.csv` | Candidate-pair counts per stratum (no records) | Strata of the Phase 2 development sample | notebook |
+| `entity_pairs_to_label.csv` | 200 supplier-name pairs, unlabelled | Stratified by similarity band and supplier volume | notebook (writes it) |
+| `entity_pairs_labelled.csv` | The same 200 pairs with the owner's labels; 184 decidable | Labelled without similarity scores | notebook, `er_expanded.py` |
+| `entity_pair_fresh_strata.csv` | Stratum counts for the held-out sample (no records) | Drawn after Option A and its adoption rule were written down | notebook, `er_expanded.py` |
+| `entity_pairs_fresh_to_label.csv` | 60 held-out pairs, unlabelled | As above | notebook (writes it) |
+| `entity_pairs_fresh_labelled.csv` | The 60 pairs with labels; 59 decidable | Labelled before Option A was tested on them | notebook, `er_expanded.py` |
+| `entity_pair_new_strata.csv` | Stratum counts for the expanded sample (no records) | 40 pairs per stratum, seed 2 | `er_expanded.py` |
+| `entity_pairs_new_to_label.csv` | 160 new pairs, unlabelled; scores and strata hidden | Excludes every earlier pair | `er_expanded.py` |
+| `entity_pairs_new_key.csv` | Pair ids with strata and scores (no names) | Kept apart so labelling stayed blind | `er_expanded.py` |
+| `entity_pairs_new_labelled.csv` | The 160 pairs with labels: 94 same business, 61 different, 5 undecidable | Labelled blind | `er_expanded.py` |
+| `f6_manual_check.csv` | 50 tender processes, unchecked | Sampled by number of supplier parties | notebook (writes it) |
+| `f6_manual_check_done.csv` | The 50 processes with portal results; 15 verifiable | Checked by hand on the public portal | notebook |
+| `face_validity_fold5_to_code.csv` | 91 top-ranked fold 5 validation records, uncoded | IF top 50 and R(c) top 50; written by `face_validity.py sheet`, committed before coding | `face_validity.py`, coding guide |
+| `face_validity_fold5_coded.csv` | The 91 records with the owner's provisional codes, reasons, sources and notes | Coded under the committed guide | `face_validity.py`, freeze record |
+
+Ten files contain record-level fields from the release; the three strata files and `entity_pairs_new_key.csv` do not (see [Data Governance](#data-governance)). The unlabelled files are not duplicates: they show that each sample was fixed before labelling.
+
+### `src/`
+
+The shared pipeline. The research, the serving API, the dashboard and the tests all import it, so experiments and the deployed service use the same code.
+
+| File | What it does |
+| --- | --- |
+| `data.py` | Loads the five release files, builds the 23-column working table and splits it by tender closing date |
+| `features.py` | Red-flag indicators and R(c) as a scikit-learn transformer; fits on training contracts only and uses strictly earlier history |
+| `entity_resolution.py` | Supplier-name resolution (Option A): candidate pairs, labelling samples and the frozen resolver |
+| `transformers.py` | The imputation, clipping and transformation steps used inside the `ColumnTransformer` |
+| `pipeline.py` | Indicators, preprocessing and the Isolation Forest in one pipeline, fitted on training data only |
+| `tuning.py` | Rank-stability tuning and synthetic anomaly injection |
+| `diagnostics.py` | Statistical tests behind the preprocessing choices (used by the notebook) |
+| `constants.py` | Procurement-method competition levels, with the release's own spellings |
+| `baseline.py` | Refits the Phase 2 Isolation Forest, checks it reproduces the Phase 2 run (72,585 training, 36,399 test, 1,131 flagged) and writes `models/baseline_iforest_400_256.joblib`, `models/baseline_iforest_400_256.json` and `results/phase3/baseline_test_scores.csv`. Needs the raw data and `results/test_scores.csv` from the notebook. Because the tracked `.json` already exists in every clone, it stops at once without `--overwrite`; with `--overwrite` it first moves the existing outputs, including that tracked file, to `models/superseded/` (see B3b) |
+
+### `figures/` and `docs/`
+
+`figures/` holds charts **generated by the research code**: `eda_01` to `eda_06` from `data_overview.py` and the eight `fig*` charts from the notebook, all at 300 dpi. `docs/` holds material **for this README**, not produced by a pipeline step.
+
+| Path | Contents |
+| --- | --- |
+| `docs/images/procurelens_contract_ex002.png`, `procurelens_review_history_ex002.png` | Screenshots of the fictional contract EX-002 on Azure |
+| `docs/images/shap_historical_example.png` | SHAP attributions for one historical record, identifying details removed |
+| `docs/images/recall_validation_test.png`, `drift_share.png` | Summary charts drawn from the reported aggregate results |
+| `docs/evidence/relative_value_summary.json`, `relative_value_by_fold.csv` | Original outputs of the relative-value experiment (aggregates only) |
+| `docs/evidence/f4_percentile_summary.json`, `f4_percentile_by_fold.csv` | Original outputs of the f4 percentile experiment (aggregates only) |
+
+`docs/evidence/` is reserved for reviewed aggregate research evidence. It must not hold record-level data.
+
+### `model_evaluation/`
+
+| File | What it does |
+| --- | --- |
+| `MODEL_EVALUATION_PROTOCOL.md` | The pre-registered protocol, with dated amendments and a deviations log |
+| `FACE_VALIDITY_CODING_GUIDE.md` | Coding rules for the face-validity review, committed before coding |
+| `MODELS_AND_EVALUATION_SPRINT_SUMMARY.md` | Dated results log of every experiment, including the final held-out run |
+| `MODEL_SELECTION_FREEZE.md` | The selection and freeze record (frozen) |
+| `model_freeze.json` | The frozen configuration read by `final_eval.py` (frozen) |
+| `freeze_dryrun.json` | The identical configuration used for the dry run before the freeze |
+| `harness.py`, `fold5.py`, `indicator_scores.py` | Shared folds, injection and fitting; fold 5 without injected copies; R(c) and the naive count as scores |
+| `cp1_reproduce.py` | Checkpoint: the harness reproduces the Phase 2 grid row |
+| `naive_count_check.py`, `naive_count_eval.py` | Naive red-flag count baseline: pre-run check and evaluation |
+| `bootstrap_eval.py`, `r_reweighting_eval.py` | Ranking stability: bootstrap and jackknife; R(c) under random weights |
+| `eif_eval.py` | Extended Isolation Forest grid and checkpoint; its model class is also needed by the serving image |
+| `rrf.py`, `rrf_eval.py` | Reciprocal rank fusion and its evaluation |
+| `relative_value.py`, `relative_value_eval.py` | Relative-value feature and experiment |
+| `f4_percentile.py`, `f4_percentile_eval.py` | f4 percentile variant and experiment |
+| `explain_checks.py`, `explain_eval.py` | SHAP validation checks and their run |
+| `drift_eval.py` | Descriptive training-period drift check |
+| `er_expanded.py` | Expanded entity-resolution sample and evaluation. Its `sample` command rewrites the expanded sampling files; use `evaluate` only |
+| `face_validity.py` | Builds the face-validity sheet (refuses to overwrite) and summarises the codes |
+| `final_eval.py` | The once-only held-out evaluation. Already run; never rerun |
+
+### `models/`
+
+| File | What it does |
+| --- | --- |
+| `baseline_iforest_400_256.json` | Metadata of the frozen Phase 2 Isolation Forest: settings, threshold, counts, input names, versions and the SHA-256 hashes of the five raw files and the artefact |
+| `serving_bundle.json` | Metadata of the deployed serving artefact. It describes **both** the deployed EIF and the comparison IF: thresholds, history rule, inputs, parity gates, versions and hashes |
+
+The `.joblib` artefacts are not tracked.
+
+### `serving/`
+
+| File | What it does |
+| --- | --- |
+| `core.py` | Scores each contract on its own against the fitted references and the fixed lookup history |
+| `export_artifacts.py` | Rebuilds the serving artefact and saves it only if parity gates G1 to G6 pass (B4) |
+| `schema.py` | Request and response schema: 11 fields, types, ranges, batch and size limits |
+| `api.py` | FastAPI application: `/health`, `/model`, `/score`; API key, size limits, start-up hash check |
+| `check_schema.py` | Checks the schema against every held-out contract; writes nothing (A2) |
+| `check_endpoint.py` | Compares a running API with the official frozen outputs; the 70/70 cloud parity check |
+| `benchmark.py` | Latency benchmark that produced `benchmarks/` |
+| `requirements-serving.txt` | Exact versions for the API image |
+
+### `dashboard/`
+
+| File | What it does |
+| --- | --- |
+| `app.py` | Entry point: passphrase gate, navigation, auditor or research mode (`TRIAGE_MODE`) |
+| `views_workspace.py` | Review queue, contract import, single-contract scoring and case pages |
+| `views_history.py` | Read-only research pages: historical cases with SHAP, model comparison, methodology |
+| `workspace.py` | Import, batching, retries, duplicate handling and case state, without Streamlit |
+| `store.py` | Append-only event storage with a local-file and an Azure Blob back end |
+| `api_client.py` | Server-side client for the scoring API; the key never reaches the browser |
+| `live.py` | Frozen-against-live comparison and scoring-service status |
+| `access.py` | Passphrase gate: constant-time comparison, slow-down and lock-out after repeated failures, fails closed when hosted |
+| `content.py`, `text.py`, `indicators.py`, `theme.py` | Fixed wording and cited figures; plain-language labels; screening indicators; theme |
+| `bundle.py` | Reads and verifies the frozen record bundle |
+| `build_final_bundle.py` | Builds the final bundle from the official results; called by `final_eval.py` |
+| `build_dev_bundle.py` | Builds a development bundle from fold 5 of the training period (the app's default local bundle); not a deployment |
+| `check_example.py` | Scores the seven fictional example contracts against a running API; writes nothing (A3b) |
+| `review_log.py` | The earlier SQLite append-only review log. Replaced in the application by `store.py` and not in the image; kept because `tests/test_dashboard.py` still checks it |
+| `requirements-dashboard.txt` | Exact versions for the dashboard image, including the Azure SDK |
+
+### `tests/`
+
+Seventeen self-running scripts (`python tests/<file>.py`), on synthetic data or small stand-ins; none loads project data.
+
+| File | Checks | Count |
+| --- | --- | ---: |
+| `test_resolver.py` | Supplier resolver, including leakage | 23 |
+| `test_pipeline.py` | Transformers and the full pipeline | 15 |
+| `test_tuning.py` | Tuning and anomaly injection | 12 |
+| `test_serving_core.py` | Serving core and export gates | 38 |
+| `test_serving_api.py` | API and input schema | 66 |
+| `test_workspace.py` | Workspace logic and store | 79 |
+| `test_blob_store.py` | Blob back end against an in-memory append blob | 15 |
+| `test_dashboard.py` | Bundle, the earlier review log and the research pages | 28 |
+| `test_dashboard_auditor.py` | Both modes, cases, reviews, scoring, route guards, login gate | 63 |
+| `test_final_eval.py` | Final evaluation and bundle builder, in throwaway Git repositories | 50 |
+| `test_rrf.py`, `test_explain_checks.py`, `test_explain_eval_smoke.py`, `test_drift_eval.py`, `test_relative_value.py`, `test_f4_percentile.py`, `test_er_expanded.py` | Research code: rank fusion, explanation checks, explanation run, drift, relative value, f4 percentile, expanded entity resolution | 39, 29, 16, 10, 42, 27, 27 |
+
+The first nine files are the **339 checks verified in a fresh clean clone**. `test_final_eval.py` and the seven research files passed earlier in the development environment and were not part of that run. Several one-off research and verification scripts (for example `bootstrap_eval.py`, `naive_count_eval.py`, `eif_eval.py`, `check_endpoint.py`, `benchmark.py`) have no dedicated test; their outputs are recorded in the evaluation log or the benchmark files.
+
+### `benchmarks/` and `deployment/`
+
+| File | What it does |
+| --- | --- |
+| `benchmarks/latency_docker-arm64-1cpu-2gb.json` | Local Docker latency (ARM64, 1 CPU, 2 GB) |
+| `benchmarks/latency_azure-francecentral-0.5cpu-1gib.json` | Azure latency (0.5 vCPU, 1 GiB), measured from a laptop |
+| `deployment/STATUS.md` | Operational record: verified results, decisions since the freeze, constraints |
+| `deployment/AZURE_DEPLOYMENT.md` | Cost estimate, staged Azure procedure with gates, maintenance and decommissioning |
 
 ---
 
 ## How to Reproduce
 
-Tested with Python 3.13 on macOS (Apple Silicon). Docker Desktop is needed only for the container steps.
+Tested with Python 3.13 on macOS (Apple Silicon). Docker Desktop is needed only for the container steps. Seeds are fixed throughout: model seed 0 (protocol seeds 0 and 1 for stability), injection and sampling seeds as recorded in the protocol.
+
+**Local, not hosted.** Everything below runs on your own machine. The `127.0.0.1` addresses respond only after you have started the API or the dashboard locally. The hosted dashboard is described under [Live Demonstration](#live-demonstration) and needs no local setup.
 
 **What a new reader can reproduce:**
 
 | Level | Needs | Steps |
 | --- | --- | --- |
 | Inspect without running anything | GitHub only | This README; the protocol, results log and freeze record in `model_evaluation/`; `model_freeze.json`; artefact metadata in `models/*.json`; benchmark JSON; original aggregate evidence in `docs/evidence/`; Phase 1 and 2 reports; hand-labelled samples in `data/labels/` |
-| Run from GitHub files alone | Python 3.13 and the pinned requirements | A1: every test file, on synthetic data |
+| Run from GitHub files alone | Python 3.13 and the requirements files | A1: every test file, on synthetic data |
 | Run with the original dataset | the PPRA release from the registry (B1), in a separate clone | B2 and B3: Phase 1 overview and Phase 2 pipeline. The registry may have changed since the original download, so exact numbers can differ; the original file hashes are in `models/baseline_iforest_400_256.json` |
 | Run with frozen reference outputs or restricted artefacts | `results/final_test/` and `results/dashboard/final_test/` from the official run, or `models/serving_bundle.joblib` (none distributed) | A2 to A5: schema check, Docker API, example check, dashboard. B4: rebuilding the serving artefact needs the dataset **and** `results/final_test/`, because its parity gates compare against the official frozen outputs |
 | Not a reproduction step | the once-only held-out run | `model_evaluation/final_eval.py` was run on 19 Nov 2026 and its results are final. It is not a setup or verification command |
@@ -1645,7 +1865,7 @@ python tests/test_dashboard.py         # 28/28
 python tests/test_dashboard_auditor.py # 63/63
 ```
 
-The nine files above except `test_final_eval.py` form the 339 checks that passed in an independent clean clone on 29 Nov 2026. `test_final_eval.py` passed 50/50 earlier on the owner's machine. The research test files below passed on the owner's machine or in a development environment in November 2026, but were not part of the clean-clone run:
+The ten files above, other than `test_final_eval.py`, form the 339 checks that passed in a fresh clean clone and environment on 29 Nov 2026. `test_final_eval.py` passed 50/50 earlier on the owner's machine. The research test files below passed on the owner's machine or in a development environment in November 2026, but were not part of the clean-clone run:
 
 ```bash
 python tests/test_rrf.py               # 39
@@ -1698,9 +1918,10 @@ streamlit run dashboard/app.py
 ```bash
 docker build -f Dockerfile.dashboard --platform linux/arm64 -t procurelens:arm64 .   # or linux/amd64
 
-python -c 'import secrets; print(secrets.token_urlsafe(32))' > ~/.triage_key && chmod 600 ~/.triage_key
-python -c 'import secrets; print(secrets.token_urlsafe(18))' > ~/.procurelens_pass && chmod 600 ~/.procurelens_pass
-export TRIAGE_API_KEY="$(cat ~/.triage_key)" TRIAGE_DASHBOARD_PASSPHRASE="$(cat ~/.procurelens_pass)"
+# local-only credentials in new files; existing files (for example the hosted ones) are never overwritten
+[ -e ~/.procurelens_local_key ]  || (umask 077; python -c 'import secrets; print(secrets.token_urlsafe(32))' > ~/.procurelens_local_key)
+[ -e ~/.procurelens_local_pass ] || (umask 077; python -c 'import secrets; print(secrets.token_urlsafe(18))' > ~/.procurelens_local_pass)
+export TRIAGE_API_KEY="$(cat ~/.procurelens_local_key)" TRIAGE_DASHBOARD_PASSPHRASE="$(cat ~/.procurelens_local_pass)"
 
 docker network create triage-net
 docker run --rm -d --name triage-api --network triage-net -p 127.0.0.1:8000:8000 --cpus 0.5 --memory 1g \
@@ -1712,7 +1933,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8501/_stcore/health   
 docker stats --no-stream triage-api procurelens
 ```
 
-Open http://127.0.0.1:8501 and log in with the passphrase in `~/.procurelens_pass`. The dashboard opens in auditor mode (four pages). For the research pages, add `-e TRIAGE_MODE=research` to the dashboard `docker run`; the sidebar then shows seven pages and a "Research demonstration mode" label. The image sets `TRIAGE_HOSTED=1`, so without a passphrase it refuses to open. Workspace records stay inside the container and are cleared when it stops. To finish:
+Open http://127.0.0.1:8501 and log in with the passphrase in `~/.procurelens_local_pass`. The dashboard opens in auditor mode (four pages). For the research pages, add `-e TRIAGE_MODE=research` to the dashboard `docker run`; the sidebar then shows seven pages and a "Research demonstration mode" label. The image sets `TRIAGE_HOSTED=1`, so without a passphrase it refuses to open. Workspace records stay inside the container and are cleared when it stops. To finish:
 
 ```bash
 docker stop procurelens triage-api && docker network rm triage-net
@@ -1734,7 +1955,19 @@ tar -xzf data/raw/kenya_ppra_full.csv.tar.gz -C data/raw
 python phase1_strategy/data_overview.py
 ```
 
-**B3. Phase 2 analysis.** Open `phase2_implementation/notebooks/pipeline_execution.ipynb` and use *Restart* and *Run All*. It fits the Phase 2 pipeline and **writes** the eight `fig*` figures to `figures/` and the tuning results and ranked test-period scores to `results/`. It reads the hand-labelled samples from `data/labels/`.
+**B3. Phase 2 analysis.** Open `phase2_implementation/notebooks/pipeline_execution.ipynb` and use *Restart* and *Run All*. It fits the Phase 2 pipeline and **writes** the eight `fig*` figures to `figures/` and the tuning results and ranked test-period scores (`results/test_scores.csv`) to `results/`. It reads the labelled samples in `data/labels/`.
+
+> **Overwrite warning.** The notebook also **rewrites five tracked sampling files** in `data/labels/`: `entity_pairs_to_label.csv`, `entity_pair_strata.csv`, `entity_pairs_fresh_to_label.csv`, `entity_pair_fresh_strata.csv` and `f6_manual_check.csv`. Your labelled files are not touched, but Git may show these five as changed. Run it only in a separate clone, and restore them with `git checkout -- data/labels/` if needed.
+
+**B3b. Phase 2 baseline freeze.** Needs the raw data (B1) and `results/test_scores.csv` from B3. Refits the Phase 2 Isolation Forest, checks it reproduces the Phase 2 run (72,585 training contracts, 36,399 test contracts, 1,131 flagged) and writes `models/baseline_iforest_400_256.joblib`, `models/baseline_iforest_400_256.json` and `results/phase3/baseline_test_scores.csv`.
+
+Its first step refuses to overwrite outputs. The metadata file `models/baseline_iforest_400_256.json` is tracked, so it exists in every clone, and the plain command stops immediately with "outputs already exist" and writes nothing. To reproduce the baseline, use `--overwrite` in a separate clone. That option first **moves** the existing outputs, including the tracked JSON, to `models/superseded/<timestamp>/`, and only then runs the checks; if a later check fails, the tracked JSON stays moved. Restore it afterwards.
+
+```bash
+python -m src.baseline                 # in a normal clone: stops, nothing written
+python -m src.baseline --overwrite     # separate clone only: moves outputs aside, then refits and checks
+git checkout -- models/baseline_iforest_400_256.json && rm -rf models/superseded   # restore afterwards
+```
 
 **B4. Serving artefact.** Refits the frozen configurations on the training period and checks parity gates G1 to G6 against `results/final_test/` before saving. It refuses to overwrite an existing artefact.
 
@@ -1764,3 +1997,4 @@ python -m serving.export_artifacts
 16. G. V. Cormack, C. L. A. Clarke, and S. Büttcher, "Reciprocal rank fusion outperforms Condorcet and individual rank learning methods," in *Proc. 32nd Int. ACM SIGIR Conf. Research and Development in Information Retrieval*, 2009, pp. 758–759.
 17. S. M. Lundberg *et al.*, "From local explanations to global understanding with explainable AI for trees," *Nature Machine Intelligence*, vol. 2, no. 1, pp. 56–67, 2020.
 18. E. Štrumbelj and I. Kononenko, "Explaining prediction models and individual predictions with feature contributions," *Knowledge and Information Systems*, vol. 41, no. 3, pp. 647–665, 2014.
+19. United Nations Conference on Trade and Development, *Economic Development in Africa Report 2020: Tackling Illicit Financial Flows for Sustainable Development in Africa*. Geneva, Switzerland: UNCTAD, 2020, ch. 1, sec. 1.2, p. 22 (citing the African Development Bank, 2015). [Online]. Available: https://unctad.org/publication/economic-development-africa-report-2020

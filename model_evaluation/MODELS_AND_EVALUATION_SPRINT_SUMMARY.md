@@ -396,61 +396,13 @@ Planned items have not been run. Each experiment is pre-registered (committed) b
 | Freeze | 19 Nov | `737d16d` |
 | Single final test run | 19 Nov, one day earlier than planned, after the freeze | entry of 19 Nov |
 | Scorecard, audit trail, review log, local dashboard | built 13 Nov, earlier than planned; final bundle 19 Nov | `2d1b70f`, `50fd93c`, `9cb30b5` |
-| Hosting, final report and README | pending | |
+| Hosting, final report and README | pending as of 8 Nov; hosting and README completed by 29 Nov (see the update below) | |
 | Not in the plan: drift check 7.9(a), expanded entity resolution 7.10 | completed 13 Nov | `171b773`, `3a276b4` |
 
-## 9. Speaking script (about 2 to 3 minutes; historical, prepared for the 10 November sprint)
+## Update: deployment and documentation, completed 29 Nov 2026
 
-Kept as prepared. It describes the state on 8 November, so its forward-looking sentences are superseded by the dated updates above.
+Added after the plan above; it changes no result, decision or limitation in this log.
 
-> Since Phase 2, I have focused on making model comparison reproducible and pre-registered.
->
-> First, I froze the Phase 2 Isolation Forest. The saved model reproduces the submitted results exactly: the same 1,131 flagged contracts out of 36,399 in the held-out test period, with identical scores.
->
-> Second, I wrote and committed an evaluation protocol before running any new model. All comparisons use five time-ordered validation folds inside 2018 to 2023. The 2024 to 2026 test set is kept for one final evaluation of frozen choices. The protocol fixes the metrics, the thresholds and the selection rules in advance. That includes a guard so that a gain in one anomaly type cannot hide a loss in another.
->
-> I built a shared evaluation harness and checked that it reproduces my Phase 2 validation numbers to within about 1e-16. Every model is measured on the same folds and the same synthetic anomalies.
->
-> On results: I compared four approaches. These are my composite red-flag score R(c), a simple red-flag count, the Isolation Forest baseline, and the Extended Isolation Forest you recommended. The Extended Isolation Forest, with 400 trees and two-dimensional oblique splits, improves primary synthetic recall from 0.480 to 0.516. It does so in all five folds, mainly by catching more inflated values, while keeping stability at 0.989. An `ndim=1` control in the same library behaves like the baseline, which is consistent with the gain coming from the oblique splits.
->
-> I also ran the stability analyses from my proposal. The Isolation Forest ranking barely changes under bootstrap resampling, or when any single quarter is removed. By contrast, R(c)'s top 5% changes a lot under different indicator weights. So I will present R(c) as an itemized scorecard rather than a single ground truth.
->
-> One correction to report: in the first EIF run, isotree's seeding made two seeds share almost all their trees, so stability looked perfect. I found the cause in the source code, logged the deviation, and reran with independent seeds. The first run is preserved as superseded.
->
-> The limits are clear. Synthetic recall measures sensitivity to artificial distortions, not corruption detection. Value inflation is still weakly detected. The EIF result is provisional until the other model families are evaluated and its explanations are validated.
->
-> Next, I will test a relative-value feature, an autoencoder, Deep SVDD and a small graph experiment, each behind a checkpoint. Then I freeze the selection on 19 November and build the auditor dashboard.
-
-## 10. Likely questions and answers (prepared 8 November 2026)
-
-Kept as prepared. Answers that changed are updated at the end of this section.
-
-**Q1. How do you know there is no test-set leakage?**
-All selection uses only the five time-ordered folds in 2018 to 2023. Every fitted component is fitted inside each fold's training part: indicators, supplier resolver, preprocessing and model. The validation code loads only the training period, and the rules were committed before the experiments ran. The Phase 2 baseline's test-period results (1,131 of 36,399 flagged) were already seen during Phase 2, so the test period has been scored before. The restriction applies to the new comparisons: the frozen configurations selected on 19 November are scored on the test period once, and those results are not used to choose or tune anything. Any later change is labeled exploratory.
-
-**Q2. Without labels, what does synthetic recall tell you?**
-It tells us how sensitive a ranking is to specific, known distortions: inflated values and signing before tender closure. It does not show that real corruption is detected. We use it to compare methods under identical conditions, alongside stability, agreement between methods, and a planned manual review of the top 50 contracts.
-
-**Q3. Is the EIF improvement real or noise?**
-The margin is +0.037 in primary recall, above the pre-registered 0.02 tie margin. EIF beats the baseline in all five time-ordered folds, and the `ndim=1` control matches the baseline. That is consistent with a benefit from the oblique splits, though it does not prove the cause. There is no formal significance test, and the selected setting is the best of a four-way tie, so we call the result provisional.
-
-**Q4. How will you explain EIF predictions, given that TreeExplainer does not support isotree?**
-We will test a model-agnostic SHAP permutation explainer against five pre-registered checks:
-
-- additivity;
-- whether it explains the actual ranking score;
-- agreement with TreeExplainer when applied to the scikit-learn baseline;
-- stability across background samples;
-- run time on the review set.
-
-If it fails, we will not present it as a validated explanation. The dashboard would then show the itemized red-flag scorecard instead.
-
-**Q5. Why is value inflation detected so poorly, and what will you do about it?**
-Value enters the model clipped to the training 1st and 99th percentiles, then log-scaled and standardized over all contracts. An inflated value either still falls inside the ordinary range of large contracts in other categories, or is capped at the 99th percentile, where only the binary `above_p99` flag distinguishes it. Next we test a relative-value feature: a contract's value compared with typical values in its category, fitted on training data only. It is pre-registered with a fixed adoption rule, and with the caveat that a feature built to catch value inflation gives only weak evidence when tested on injected value inflation.
-
-**Current answers, 19 November 2026**
-
-- **Q3 (is the EIF gain real?):** in validation EIF led by +0.037. On the held-out test period, at the same 5% flagging rate, EIF and the IF were practically tied (primary 0.446 against 0.443). The validation gain did not replicate, and this is reported as an unfavourable result. The selection stands under the committed rules.
-- **Q4 (how is EIF explained?):** permutation SHAP passed all section 8 checks on 11 November, and on the test period it explained all 1,295 flagged contracts in 14.5 minutes, with additivity, correct target and exact repeat checked again.
-- **Q5 (value inflation):** the relative-value feature was evaluated and not adopted. Value inflation is still weakly detected: value x 50 recall at the test P95 is about 0.21 for every method, and value x 5 is near chance.
-- **Q6 (was EIF worth it?):** it was the pre-registered winner on validation, met both deployment targets, and on held-out data performed about the same as the baseline. It was a safe choice under fixed rules, not a breakthrough.
+- The frozen EIF (deployed) and IF (comparison) are served by an authenticated scoring API and the ProcureLens dashboard on Azure Container Apps. Inference parity against the frozen held-out outputs: 70/70 contracts. Details: `deployment/STATUS.md` and the README's Deployment section.
+- The public README was revised into a single account of the completed system.
+- Sections 9 (speaking script) and 10 (likely questions and answers) of this log were presentation material prepared on 8 Nov. They were removed from this public version. Every scientific finding they contained is recorded in the sections above or in the README, including the explanation of weak value-inflation sensitivity (README, Phase 2: Model Tuning and Validation).

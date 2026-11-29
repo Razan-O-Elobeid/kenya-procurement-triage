@@ -9,10 +9,10 @@ __pycache__/
 venv/
 .DS_Store
 !data/labels/*.csv
+!docs/evidence/relative_value_by_fold.csv
+!docs/evidence/f4_percentile_by_fold.csv
 *.joblib
 *.tmp
-*.tmp
-/results/
 /results/
 
 # Serving safeguards

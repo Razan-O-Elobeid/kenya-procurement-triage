@@ -1,10 +1,10 @@
-# ProcureLens on Azure: cost estimate, staged deployment and retirement
+# ProcureLens on Azure: cost estimate, staged deployment, maintenance and decommissioning
 
 Status on 29 Nov 2026 (infrastructure from 27 Nov; images, apps and storage from 29 Nov):
 
 | Stage | State |
 | --- | --- |
-| Budget | done: USD 25 monthly; alert thresholds still to be confirmed |
+| Budget | done: USD 25 monthly budget on the subscription (section 2) |
 | 1. Resource group | done |
 | 2. Registry | done |
 | 3. Push images | done with the owner's approval; both images unchanged; one dashboard upload retried after a network time-out |
@@ -13,7 +13,7 @@ Status on 29 Nov 2026 (infrastructure from 27 Nov; images, apps and storage from
 | 6. API | done; Gates 6a to 6c passed (security checks, 70/70 parity, example check, latency) |
 | 7. Dashboard | done; Gate 7 passed, with the restart replaced by an application stop and start (see Stage 7) |
 | 8. Blob Storage | done; persistence, duplicate and review-conflict tests passed |
-| 9. Demonstration operations | in progress: auditor mode is the default; return to auditor mode verified on 29 Nov with EX-002 and its review history accessible; research mode used separately for scientific evidence. Confirm the current setting after the screenshot session |
+| 9. Operational maintenance | ongoing: auditor mode is the default; switching to research mode and back was verified on 29 Nov, with the workspace and EX-002's review history retained |
 
 Results marked "done" were reported by the owner from the terminal, the browser and the Azure portal. The measured values are in the README's Deployment section. Every further change to a cloud resource waits for the owner's explicit approval.
 
@@ -28,7 +28,7 @@ Ground rules for every stage:
 
 ---
 
-## 1. Cost estimate (France Central and Italy North, to 11 Dec 2026)
+## 1. Cost estimate (France Central and Italy North)
 
 These are estimates, not measurements. Actual cost is read from Cost Management after deployment.
 
@@ -48,15 +48,15 @@ Free grant per subscription and calendar month: 180,000 vCPU-seconds, 360,000 Gi
 
 Sources:
 
-- https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Azure%20Container%20Apps%27%20and%20armRegionName%20eq%20%27francecentral%27
-- https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Azure%20Container%20Apps%27%20and%20armRegionName%20eq%20%27italynorth%27
-- https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Container%20Registry%27%20and%20armRegionName%20eq%20%27francecentral%27
-- https://learn.microsoft.com/en-us/azure/container-apps/billing (free grant, active and idle billing)
-- https://azure.microsoft.com/pricing/details/container-apps/
+- [Azure Retail Prices API: Container Apps, France Central](https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Azure%20Container%20Apps%27%20and%20armRegionName%20eq%20%27francecentral%27)
+- [Azure Retail Prices API: Container Apps, Italy North](https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Azure%20Container%20Apps%27%20and%20armRegionName%20eq%20%27italynorth%27)
+- [Azure Retail Prices API: Container Registry, France Central](https://prices.azure.com/api/retail/prices?%24filter=serviceName%20eq%20%27Container%20Registry%27%20and%20armRegionName%20eq%20%27francecentral%27)
+- [Azure Container Apps billing](https://learn.microsoft.com/en-us/azure/container-apps/billing) (free grant, active and idle billing)
+- [Azure Container Apps pricing](https://azure.microsoft.com/pricing/details/container-apps/)
 
 ### Assumptions
 
-- Running from 27 Nov to 11 Dec 2026 inclusive: 15 days, 4 in November and 11 in December.
+- A planned running period of 15 days (4 in November and 11 in December 2026).
 - Two apps, each 0.5 vCPU and 1 GiB, one replica always running (minimum and maximum replicas 1).
 - Allocation per day: 86,400 vCPU-seconds and 172,800 GiB-seconds for both apps together.
 - The free grant applies once per calendar month to this subscription and nothing else uses it.
@@ -91,9 +91,9 @@ Per extra day in France Central: about USD 0.95 if idle and about USD 2.76 if al
 **Gate 0. Owner decisions.**
 
 - Region: **France Central, decided.**
-- Data governance: the owner approved the restricted, credential-protected deployment. Access must remain restricted. Publisher permission for hosting and redistribution is still unverified; the deployment approval does not establish publisher permission.
+- Data governance: the owner approved a credential-protected deployment. Hosted access stays credential-protected. See the README's [Data Governance](../README.md#data-governance) section; publisher permission has not been verified.
 
-**Done:** a USD 25 monthly budget exists on the subscription. Still to do: open it and check the four alerts below, and that they email the owner.
+A USD 25 monthly budget exists on the subscription. The steps below give its intended configuration, including four e-mail alerts; check the alert settings in the portal after any change.
 
 Budget steps (portal: Cost Management + Billing, then Cost Management, then Budgets, then Add):
 
@@ -106,15 +106,15 @@ Budget steps (portal: Cost Management + Billing, then Cost Management, then Budg
    - forecasted 100%.
 4. Save. The budget itself costs nothing.
 
-If the portal does not offer budgets for this subscription type, use the daily check below instead and record that in the README.
+If the portal does not offer budgets for this subscription type, use the daily check below instead.
 
-Daily check during deployment:
+Cost check (daily during deployment, then periodically):
 
 - Cost Management, Cost analysis, scope the subscription, group by resource group, daily view.
 - Cost data can lag by up to about a day, so a quiet day is not proof of zero cost.
 - Also check the remaining credit on the Education hub page.
 
-If the forecast passes USD 25 before 11 Dec: scale the dashboard to zero replicas outside authorised demonstration sessions (Stage 9), with the owner's approval.
+If the forecast passes the budget: scale the dashboard to zero replicas outside periods of use (Stage 9), with the owner's approval.
 
 ---
 
@@ -135,7 +135,7 @@ source ~/.procurelens_azure && echo "$RG $LOC $ACR $SA"
 
 In every new terminal: `source ~/.procurelens_azure`. The file holds names, not secrets. The initial creation block above is historical; do not rerun it or regenerate the suffix.
 
-**Done.** The saved file gives `SUFFIX=ab3a47`, so the registry is `acrprocurelensab3a47` and the storage account, when created, will be `stprocurelensab3a47`. Keep the file until retirement is confirmed.
+**Done.** The saved file gives `SUFFIX=ab3a47`, so the registry is `acrprocurelensab3a47` and the storage account, when created, will be `stprocurelensab3a47`. Keep the file until decommissioning is confirmed.
 
 ---
 
@@ -227,7 +227,7 @@ az containerapp env show -n "$ENV" -g "$RG" \
   --query "{state:properties.provisioningState, profiles:properties.workloadProfiles, logs:properties.appLogsConfiguration}" -o json
 ```
 
-Next stage: Stage 3, after the hosting decision. Then Stage 6.
+Stage 3 was run after the owner's hosting decision, followed by Stage 6.
 
 ### Stage 6. Scoring API, authenticated HTTPS (approval needed; starts compute billing)
 
@@ -318,7 +318,7 @@ Gate 7:
 - Download the example CSV from the import page and import it: 7 added, 3 prioritised.
 - Open a case and record a review.
 - The sidebar shows four pages (auditor mode, the default). Help & About opens.
-- Research mode, for the technical evaluation only (see the display mode section below): open a historical case; the SHAP panel shows, and "Compare with the live scoring service" matches for EIF and IF with the artefact verified. Methodology and limitations shows the temporary storage line.
+- Research mode (see the display mode section below): open a historical case; the SHAP panel shows, and "Compare with the live scoring service" matches for EIF and IF with the artefact verified. Methodology and limitations shows the temporary storage line.
 - **Restart (corrected procedure).** In this environment `az containerapp revision restart` was refused: Azure returned an error stating that Express environments do not support revision restart. The query for `latestReadyRevisionName` also returned an empty value; the active revision was `procurelens--latest`. The environment type was not investigated further. Use the application-level stop and start instead, which worked on 29 Nov:
 
   ```bash
@@ -397,20 +397,21 @@ Gate 8:
 
 **Gate 8 result (29 Nov).** All checks above passed. Persistence after stop and start; duplicate import 7 read and 7 skipped; on fictional contract EX-002 the stale review was refused and the newer one kept. Simultaneous low-level blob appends were not tested in the cloud; they are covered by the in-memory tests only.
 
-### Stage 9. During the demonstration period (December 2026)
+### Stage 9. Operational maintenance
 
 - Keep one replica per app.
-- Mode: **auditor by default** (decision S27, revised 29 Nov). To inspect the research evidence, switch to research with the Stage 7 command, wait until the updated application is running and `/_stcore/health` returns 200, then log in again; switch back to auditor afterwards. Blob keeps the workspace across switches (verified on 29 Nov).
-- Mobile access was checked on 29 Nov (Android on Wi-Fi with screenshots; iPhone on mobile data, owner-reported).
-- If cost needs cutting between sessions, with the owner's approval:
-  - `az containerapp update -n "$DASH_APP" -g "$RG" --min-replicas 0`;
-  - restore with `--min-replicas 1` at least an hour before a planned demonstration.
-- The API key and passphrase stay the same until 11 Dec, as decided.
-- Check cost every few days (Section 2). The 29 Nov billing view showed USD 0.42 in total, before the storage account existed.
+- **Display mode.** Auditor mode is the default (decision S27). To show the research evidence, switch to research mode with the Stage 7 command, wait until the updated application is running and `/_stcore/health` returns 200, then log in again. Switch back to auditor mode afterwards. Blob Storage keeps the workspace across switches (verified on 29 Nov).
+- **Reducing cost between periods of use**, with the owner's approval:
+  - scale the dashboard to zero: `az containerapp update -n "$DASH_APP" -g "$RG" --min-replicas 0`;
+  - restore with `--min-replicas 1` at least an hour before it is needed, then check `/_stcore/health`.
+- **Credentials.** The API key and the passphrase are held as Container Apps secrets. Never print or commit them.
+- **Cost.** Check Cost Management periodically (section 2). The 29 Nov billing view showed USD 0.42 in total, before the storage account existed.
 
 ---
 
-## 5. Retirement after 11 Dec 2026 (each step needs the owner's confirmation)
+## 5. Cloud Resource Decommissioning
+
+> **Warning: destructive operations.** The commands in this section permanently delete the applications, the container registry and its images, the storage account with every workspace record, the managed identities and the environment. They cannot be undone. Export anything that must be kept first, and run each step only with the owner's explicit confirmation.
 
 1. **Export.** From the dashboard, export cases, reviews and all records (JSON lines). Keep them privately, outside the repository.
 2. **Retire access.** Stop the shared key and passphrase from working by deleting the apps:
@@ -429,4 +430,4 @@ Gate 8:
 
 4. **Budget.** Delete `procurelens-coursework` in the portal, or leave it at no cost.
 5. **Locally.** Remove the secret files once the local demo is no longer needed: `rm ~/.triage_key ~/.procurelens_pass`. Keep `~/.procurelens_azure` until the group is confirmed deleted.
-6. **Record.** Add the retirement date and the final cost from Cost Management to the README.
+6. **Record.** Add the decommissioning date and the final cost from Cost Management to `deployment/STATUS.md`.
