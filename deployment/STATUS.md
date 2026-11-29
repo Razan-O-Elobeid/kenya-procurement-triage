@@ -1,8 +1,8 @@
 # ProcureLens: status, decisions and remaining tasks
 
-Updated 29 Nov 2026. The interface is final (v4.3); no further development or rebuilding is planned. The research (Phase 1, Phase 2, model evaluation, freeze and final held-out evaluation) is complete and frozen. This file covers the system work since the freeze: serving, the dashboard and deployment.
+Updated 29 Nov 2026, after the cloud deployment and its verification. The interface is final (v4.3); no further development or rebuilding is planned. The research (Phase 1, Phase 2, model evaluation, freeze and final held-out evaluation) is complete and frozen. This file covers the system work since the freeze: serving, the dashboard and deployment.
 
-Course dates: submission 29 Nov (Canvas and GitHub); technical and cloud evaluation 1 and 4 Dec; presentation 11 Dec.
+Course dates: GitHub submission 29 Nov (done, tag `submission-2026-11-29`); the owner's technical and cloud evaluation **4 Dec** (the 1 Dec session is for other students); final presentation 11 Dec.
 
 ## 1. Status
 
@@ -24,17 +24,35 @@ Course dates: submission 29 Nov (Canvas and GitHub); technical and cloud evaluat
 | Earlier browser verification (ARM64, before v4.3) | Login, empty start, example import, review, duplicate prevention, multiple indicator chips, historical SHAP, frozen against live (EIF 0.712759, IF 0.728552, match), model comparison, About |
 | Identity audit | Read-only; no join multiplication in the raw release; 405 groups of identical scoring inputs; OCID not a contract identity |
 | Azure preparation | CLI and Container Apps extension ready; credit available to 6 Nov 2027; 5 permitted regions; 4 providers registered with approval |
-| Azure infrastructure (27 Nov) | France Central; USD 25 monthly budget; `rg-procurelens`; registry `acrprocurelensab3a47` (Basic, admin off, anonymous pull off, ARM token authentication on, legacy registry permissions, empty); `id-procurelens-pull` with AcrPull at registry scope; environment `cae-procurelens` (consumption profile, no log destination). No images uploaded, no apps, no storage account |
+| Azure infrastructure (27 Nov) | France Central; USD 25 monthly budget; `rg-procurelens`; registry `acrprocurelensab3a47` (Basic, admin off, anonymous pull off, ARM token authentication on, legacy registry permissions); `id-procurelens-pull` with AcrPull at registry scope; environment `cae-procurelens` (consumption profile, no log destination) |
+| Submission (29 Nov) | 26 files committed at `4d3e653`; local and remote `HEAD` equal; tag `submission-2026-11-29` verified locally and on the remote, dereferencing to `4d3e653` |
+| Clean clone (29 Nov) | Fresh clone and environment `triage-clean` (Python 3.13.18, macOS ARM64), `pip check` clean: resolver 23/23, pipeline 15/15, tuning 12/12, serving core 38/38, API 66/66, workspace 79/79, Blob backend 15/15, research area 28/28, auditor app 63/63; 339/339; no tracked file changed. `test_final_eval.py` (synthetic, 50 checks) was not run in the clean clone |
+| Cloud images (29 Nov) | Both AMD64 images uploaded unchanged (one dashboard upload retried after a network time-out). Digests: API `sha256:907586593598…`, dashboard `sha256:d560b506eb43…` |
+| Cloud apps (29 Nov) | API and dashboard on Container Apps: 0.5 vCPU, 1 GiB, 2 GiB ephemeral storage, 1 replica each; external HTTPS, insecure HTTP off; pulls through the managed identity; secrets as Container Apps secrets; API docs off; hosted mode; auditor mode by default |
+| Cloud API checks | `/health` 200; HTTP 301; no key 401, wrong key 401, right key 200; `/docs` 401 without a key, `/docs` and `/openapi.json` 404 with a key; 70,000-byte request 413; deployed digest matches |
+| Cloud parity | `serving.check_endpoint`: 50/50 random held-out contracts, 20/20 whitespace cases, 70/70 overall; no failed checks |
+| Cloud example check | 7 scored, 3 prioritised, 0 failures, 0 pending, against the local and the Azure API; artefact and thresholds verified |
+| Blob storage | StorageV2, Standard LRS, private container; shared key off, anonymous access off, HTTPS only, TLS 1.2; identity `id-procurelens-dashboard` with Storage Blob Data Contributor at container scope (verified); both identities on the dashboard (verified); `AZURE_CLIENT_ID` set; temporary workspace exported first |
+| Cloud dashboard checks | Wrong passphrase refused, right one accepted; four auditor pages; persistence after application stop and start; duplicate import 7 read, 7 skipped; stale review refused on EX-002 with the newer review kept |
+| Research mode on Azure | Workspace kept after the switch; historical cases, precomputed SHAP, model comparison and methodology shown; frozen against live EIF 0.712759 and IF 0.728552, equal at six decimals; provenance verified |
+| EX-002 history (29 Nov) | Three accepted entries with original times (08:13, 08:13, 08:29 UTC); the refused review absent; screenshot from the Android phone in research mode |
+| Return to auditor mode (29 Nov) | Owner confirmed auditor mode worked; desktop screenshots show the four navigation entries, EX-002 in progress and its three accepted review events. The historical SHAP chart renders on desktop in research mode |
+| Mobile access (29 Nov) | Android on Wi-Fi, with screenshots: all seven research-mode pages, seven contracts (six awaiting review, one in progress, none completed, three prioritised), Blob active, scoring service healthy, frozen against live matched, fingerprint verified. iPhone on mobile data: access reported by the owner, no screenshots. Limits: horizontal scrolling on narrow screens, SHAP bars not visible in the Android screenshots (text visible), Android loading problems on cellular (cause not established), imports and new scoring not tested from a phone |
+| Cloud latency | `benchmarks/latency_azure-francecentral-0.5cpu-1gib.json`: single contract client p50 717.6 ms, p95 819.2 ms, server p50 247.1 ms (100 requests); batch of 20 client p50 8,354.1 ms, server p50 7,786.4 ms (20 requests); 0 failures |
+| Cloud resource use | Azure Metrics maxima in one-hour windows, not aligned with the benchmark: API 0.004 cores and 419.4 MB; dashboard 0.13 cores and 493.4 MB |
+| Cost (29 Nov view) | USD 0.42 (registry 0.37, Container Apps 0.05), credit remaining USD 99.58; before the storage account; billing can lag |
 | Repository audit (27 Nov) | 7 modified and 19 new files, as planned; nothing staged; no frozen research files changed; no credentials, keys, `.joblib`, `.csv.gz`, raw data or result tables tracked now or in the history (only `data/raw/.gitkeep`); 14 tracked files in `data/labels/`, 10 with record-level data (see Section 5) |
 
 ### Not yet verified
 
-- v4.3 manual review-save and research-mode browser walk-through (including historical comparison), the v4.3 example check against the real API, and v4.3 container memory figures.
-- The budget's individual alert settings.
-- Everything in the cloud from the image upload on: deployment, parity (50 plus affected), example check, security checks, latency, Blob persistence, actual cost.
-- Clean-clone check of the final repository.
-- Publisher permission for redistribution. The teaching team confirmed on 28 Nov that private, credential-protected Azure hosting is acceptable for the coursework and that the demonstration may run locally.
-- The exact Canvas deliverables.
+- Confirm the current auditor-mode setting and all seven workspace contracts after the temporary research-mode screenshot session, before evaluator access.
+- The saved outputs of the relative-value and f4-percentile experiments, against the reported figures.
+- Comprehensive mobile use (see the limits above); no claim of full mobile compatibility.
+- The budget's alert thresholds, and costs after the storage account was added.
+- Simultaneous low-level blob appends in the cloud (tested only against an in-memory double).
+- Revision restart: refused by Azure with an error stating that Express environments do not support it; the application stop and start was used instead (see `AZURE_DEPLOYMENT.md`, Stage 7).
+- The exact Canvas deliverables, and the TA's answer on private repository access.
+- Publisher permission for hosting and redistribution. The teaching team's 28 Nov acceptance of restricted, credential-protected Azure hosting is course-level acceptance only.
 
 ## 2. Decisions since the freeze
 
@@ -60,33 +78,37 @@ Course dates: submission 29 Nov (Canvas and GitHub); technical and cloud evaluat
 | S20 | The submission goes ahead from the local, verified system; cloud fields stay TBC until observed | The 29 Nov deadline does not depend on the cloud |
 | S21 | v4.2 auditor-first presentation before submission: plain wording, screening checks with fixed suggested steps, technical details collapsed, research grouped separately; no new thresholds, categories, model, API or export changes; v4.1 kept as fallback | TA guidance (28 Nov) to make the system accessible to non-technical people |
 | S22 | v4.3 display modes: `TRIAGE_MODE=auditor` (default, four pages) or `research` (adds historical cases, model comparison, methodology); every research route guarded in auditor mode; training period kept to Help & About in auditor mode; the final interface change; v4.2 and v4.1 kept as fallbacks | Auditors see only what they use; evaluators still see the research. A display setting, not access control or data isolation |
+| S23 | Repository stays public for now, by the owner's decision, pending the TA's answer on private access | Evaluator access; the `data/labels/` exposure (Section 5) is unchanged and disclosed |
+| S24 | Images uploaded and both apps deployed with the owner's approval; temporary storage first | Stages 3, 6 and 7 approved separately |
+| S25 | Blob Storage enabled through settings only, with a dedicated identity at container scope and shared keys disabled | Persistence across the verified stop/start and configuration changes without account keys; no rebuild |
+| S26 | Application stop and start replaces revision restart in the procedure | Azure refused revision restart in this environment |
+| S27 | **Revised 29 Nov:** auditor mode is the default hosted interface for the professor and evaluators. Research mode is a supplementary academic demonstration, switched on by the administrator through `TRIAGE_MODE` only when explaining the scientific evidence. Same URL, API, frozen models and persistent workspace in both modes. No mode button, redesign, rebuild or second deployment. The owner presents from a laptop on 4 and 11 Dec | Auditor mode is the product for oversight officers; the repository already holds the scientific record. Blob keeps the workspace across switches. The return to auditor mode and retained EX-002 review history were verified on 29 Nov; confirm the current setting after the screenshot session |
+| S28 | Post-submission documentation in a separate commit; the tag is never moved | The submission reference stays exact |
 | S17 | USD 25 budget with alerts; all cost figures are estimates until measured | Student credit; worst case can exceed 25 |
 | S18 | After 11 Dec: retire the key, export, delete data and the resource group after the owner's confirmation | Data minimisation |
 
 ## 3. Remaining tasks, in priority order
 
-### A. Submission by 29 Nov (does not depend on the hosting reply)
+### A. Before the 4 Dec technical evaluation
 
-1. Owner review of the README and both deployment documents.
-2. Owner decision on `data/labels/` (Section 5). Nothing is deleted or rewritten without that decision.
-3. Stage and commit the 26 planned files locally (Section 6, steps 1 to 3), with the owner's approval.
-4. Clean-clone check (Section 6, step 4).
-5. Push and tag the submitted commit after resolving repository visibility and evaluator access (step 5); submit on Canvas once the exact deliverables are confirmed (step 6).
+1. Confirm the dashboard is in auditor mode (`TRIAGE_MODE=auditor`) after the temporary research-mode screenshot session; check the complete seven-contract queue and storage health.
+2. Confirm the budget alert thresholds; read the current cost after the storage account was added.
+3. Check the saved relative-value and f4-percentile outputs (read-only; commands in the change log). Qualify or omit any figure that cannot be found.
+4. Commit this documentation update separately (Section 6); do not move the submission tag.
+5. Optional: run `tests/test_final_eval.py` (synthetic only) in the clean clone and record the result. Report 389/389 only if it is actually run and passes.
+6. Rehearse: auditor workflow first, then switch to research mode for the scientific evidence (allow time for the updated application to become healthy).
 
-### B. Cloud (each stage approved separately; see `AZURE_DEPLOYMENT.md`)
+### B. Open with the course and the publisher
 
-6. Confirm the budget's alert settings.
-7. Hosting decision (Gate 0). Then Stage 3, the image push by digest.
-8. Stage 6: API; then security, parity (50 plus affected), example check and latency.
-9. Stage 7: dashboard with temporary storage; browser checks.
-10. Stage 8: Blob Storage; persistence, duplicate and concurrency tests.
-11. Fill the README's **TBC** fields from observed results only; commit that update separately.
+7. Exact Canvas requirements.
+8. The TA's answer on private repository access; then the decision on `data/labels/` (Section 5).
+9. Publisher permission for hosting and redistribution: unverified.
 
-### C. Evaluations, presentation and retirement
+### C. Presentation and retirement
 
-12. Keep both apps running 1 to 11 Dec; check cost daily.
-13. Prepare the 10-minute, 8 to 10 slide presentation for 11 Dec, with the live demonstration: import, inference, queue, review, historical SHAP, frozen against live.
-14. Retirement after 11 Dec (Section 5 of `AZURE_DEPLOYMENT.md`).
+10. Keep both apps running until 11 Dec; check cost every few days.
+11. Prepare the 10-minute, 8 to 10 slide presentation for 11 Dec, with the live demonstration: import, inference, queue, review, historical SHAP, frozen against live.
+12. Retirement after 11 Dec (Section 5 of `AZURE_DEPLOYMENT.md`).
 
 ## 4. Constraints that still apply
 
@@ -137,105 +159,32 @@ Options for the owner, none taken yet:
 2. Stop tracking the most sensitive file(s) from the next commit onwards and keep them privately. This needs `git rm --cached` and a `.gitignore` line, and is reversible. The face-validity numbers stay in the freeze record.
 3. Make the repository private until permission is confirmed, if the course allows a private repository.
 
-## 6. Prepared commands: staging, commit, push, clean-clone check and submission tag (not executed)
+## 6. Prepared commands: documentation commit after the submission tag (not executed)
 
-Run only after the owner has reviewed the three documents and decided on `data/labels/` (Section 5). The preferred approach is option 3, restricting repository access if the course permits it, while preserving research evidence. The staging list assumes no changes to the existing data files. Do not push until repository visibility and evaluator access have been resolved. If option 2 is chosen, review the changed staging list separately. A private repository does not establish publisher permission.
-
-**1. Pre-checks.** Nothing is staged or changed by these.
+The tag `submission-2026-11-29` stays on `4d3e653` and is never moved or deleted. This update is a separate commit of four files: `README.md`, `deployment/STATUS.md`, `deployment/AZURE_DEPLOYMENT.md` and `benchmarks/latency_azure-francecentral-0.5cpu-1gib.json`. The benchmark file was inspected: it holds timings, the client platform, the artefact hash and a commit id, and no address, key or record.
 
 ```bash
 cd ~/kenya-procurement-triage && conda activate triage
-git branch --show-current               # main
-git fetch origin && git status -sb | head -1   # "## main...origin/main" with no "ahead" or "behind"
-git log --oneline -1                    # 398f74c
-git status --short | wc -l              # 25 lines: 7 modified, 18 untracked (deployment/ is one line holding two files)
-git diff --stat -- src model_evaluation results models serving data   # expect no output
-git ls-files --others --exclude-standard | grep -E '\.(joblib|pkl|csv|gz|parquet|sqlite|db|env)$|^data/|^results/|workspace_data'   # expect no output
-```
-
-**2. Stage the 26 planned files explicitly** (never `git add .`).
-
-```bash
-git add -- .gitignore .streamlit/config.toml README.md \
-  dashboard/app.py dashboard/bundle.py dashboard/text.py tests/test_dashboard.py \
-  Dockerfile.dashboard Dockerfile.dashboard.dockerignore \
-  deployment/AZURE_DEPLOYMENT.md deployment/STATUS.md \
-  dashboard/access.py dashboard/api_client.py dashboard/check_example.py dashboard/content.py \
-  dashboard/indicators.py dashboard/live.py dashboard/requirements-dashboard.txt dashboard/store.py \
-  dashboard/theme.py dashboard/views_history.py dashboard/views_workspace.py dashboard/workspace.py \
-  tests/test_blob_store.py tests/test_dashboard_auditor.py tests/test_workspace.py
-
-git diff --cached --name-only | wc -l    # 26
-git status --short | grep -v '^[AM] '    # expect no output: nothing left unstaged or untracked
-git diff --cached --name-only | grep -E '\.(joblib|pkl|csv|gz|parquet|sqlite|db|env)$|^data/|^results/|^models/|^src/|^serving/|workspace_data'   # expect no output
-git diff --cached --check              # expect no output
-git grep --cached -IlE 'Account[K]ey=[A-Za-z0-9+/=]{20,}|SharedAccess[S]ignature=[^[:space:]]{20,}|BEGIN [A-Z ]*PRIVATE [K]EY|gh[p]_[A-Za-z0-9]{20,}|s[k]-[A-Za-z0-9]{20,}|TRIAGE_API_[K]EY=[A-Za-z0-9_-]{20,}' -- $(git diff --cached --name-only)   # review any filenames; heuristic, not proof of absence
-```
-
-If anything unexpected appears, unstage with `git restore --staged -- <file>` and stop.
-
-**3. Commit locally.**
-
-```bash
-git commit -F - <<'MSG'
-Add ProcureLens dashboard, workspace storage and deployment docs
-
-Auditor-first dashboard on the frozen scoring API (final interface, v4.3):
-review queue, CSV import, single scoring, screening checks with suggested
-steps, reviews and Help & About. A read-only research and evaluation
-section is shown only with TRIAGE_MODE=research (a display setting, not
-access control). Append-only storage (local file or Azure append blob),
-provenance checks, hosted passphrase gate, dashboard Docker image, tests
-and README update. No change to the frozen models, features, thresholds,
-API or results.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-MSG
-git log --oneline -2                     # new commit on top of 398f74c
-git show --stat --oneline HEAD | tail -1 # 26 files changed
-git status -sb | head -1                 # expect ahead 1, before push
-```
-
-**4. Clean-clone check**, in a new folder and a new environment:
-
-```bash
-CLEAN_DIR=$(mktemp -d /tmp/pl-clean.XXXXXX)
-git clone --no-local ~/kenya-procurement-triage "$CLEAN_DIR"
-cd "$CLEAN_DIR" && git log --oneline -1          # the new local commit
-ls results 2>/dev/null; ls -A data/raw       # no results folder; only .gitkeep
-conda create -y -n triage-clean python=3.13 && conda activate triage-clean
-pip install -r requirements.txt -r serving/requirements-serving.txt -r dashboard/requirements-dashboard.txt httpx==0.28.1
-unset TRIAGE_MODE
-(
-  set -e
-  for t in test_resolver test_pipeline test_tuning test_serving_core test_serving_api \
-           test_workspace test_blob_store test_dashboard test_dashboard_auditor; do
-    python "tests/$t.py" > "$CLEAN_DIR/$t.log" 2>&1 || { tail -40 "$CLEAN_DIR/$t.log"; exit 1; }
-    echo "$t PASS $(grep -E 'passed|checks' "$CLEAN_DIR/$t.log" | tail -1)"
-  done
-)
-# Stop if the block exits nonzero. The logs are untracked in the temporary clone.
-git status --short --untracked-files=no      # expect no output: the tests write nothing tracked
-```
-
-Expected:
-- resolver 23/23, pipeline 15/15, tuning 12/12;
-- serving core 38/38, API 66/66;
-- workspace 79/79, Blob 15/15, dashboard 28/28, auditor 63/63.
-
-Claude reports `test_final_eval.py` passed 50/50 on synthetic data in temporary repositories. Inspect that test independently before including it in a clean-clone run; never execute the real held-out evaluation. The clean-clone tests should not require private `results/` or `data/raw/`. If any test fails, do not push or tag; record the failure and review it. The clone proves source-level tests, not reproduction of the private serving bundle.
-
-**5. Push and submission tag**, only after the clean-clone check passes and repository visibility and evaluator access have been resolved:
-
-```bash
-cd ~/kenya-procurement-triage && conda activate triage
+git fetch origin && git status -sb | head -1     # "## main...origin/main", nothing ahead or behind
+git rev-parse HEAD submission-2026-11-29^{commit} # both 4d3e653...
+unzip -o ~/Downloads/procurelens_docs_github_checked.zip -d .
+git status --short                                # the four files only
+git diff --stat -- src model_evaluation results models serving dashboard tests data   # expect no output
+grep -nE "https?://[[:alnum:].-]+\.(azurecontainerapps\.io|blob\.core\.windows\.net)" README.md deployment/*.md   # expect no concrete deployment URLs
+git add -- README.md deployment/STATUS.md deployment/AZURE_DEPLOYMENT.md benchmarks/latency_azure-francecentral-0.5cpu-1gib.json
+git diff --cached --name-only | wc -l             # 4
+git diff --cached --check                         # no whitespace errors
+git commit -m "Record verified Azure deployment, cloud checks and benchmark"
 git push origin main
-git fetch origin && git rev-parse HEAD origin/main   # the two hashes must be identical
-git tag -a submission-2026-11-29 -m "Course submission: frozen research, scoring API, ProcureLens dashboard v4.3"
-git push origin submission-2026-11-29
-git ls-remote --tags origin submission-2026-11-29    # one line, pointing at the tag object
-conda env remove -y -n triage-clean
-# Retain the temporary clone and logs until submission is confirmed.
+git rev-parse submission-2026-11-29^{commit}      # still 4d3e653...
+git ls-remote --tags origin 'refs/tags/submission-2026-11-29*' # dereferenced commit unchanged
 ```
 
-**6. Submission notes.** The repository link and tag go to Canvas once the exact deliverables are confirmed. Any description of hosting should say that the TA accepted a private, credential-protected Azure deployment for the coursework on 28 Nov. That is course approval only. Permission from the data publisher to redistribute the release has not been verified, and no submitted text should say it has. Cloud results stay **TBC** until observed, and their later update is a separate commit after the tag.
+Optional, in the existing clean clone, synthetic only (it builds its own throwaway Git repositories and never loads project data):
+
+```bash
+cd <clean clone> && conda activate triage-clean
+python tests/test_final_eval.py | tail -1         # expect 50/50
+```
+
+Never run `python -m model_evaluation.final_eval`.

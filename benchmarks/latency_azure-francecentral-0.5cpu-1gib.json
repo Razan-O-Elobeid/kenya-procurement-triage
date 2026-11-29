@@ -1,0 +1,58 @@
+{
+  "measured_utc": "2026-11-29T07:57:40+00:00",
+  "label": "azure-francecentral-0.5cpu-1gib",
+  "server": "Azure Container Apps, France Central, 0.5 vCPU, 1 GiB, measured from the owner's laptop",
+  "url_kind": "remote",
+  "client": {
+    "platform": "macOS-15.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.13.16",
+    "cpu_count": 8
+  },
+  "method": "sequential requests, one client, new connection per request, first 5 requests per scenario not timed; inputs are held-out contracts (seed 2)",
+  "model": {
+    "deployed_model": "eif",
+    "artifact_sha256": "2082c9f82531e44e04fa75ae43db9e275c783762c7992c2c6c20f12d1361cb87",
+    "git_commit": "42d73ef8f69eaebdab85e3c06201f60c7fea2505"
+  },
+  "single_contract": {
+    "client_round_trip_ms": {
+      "n": 100,
+      "mean": 738.3,
+      "p50": 717.6,
+      "p95": 819.2,
+      "p99": 819.7,
+      "max": 822.6
+    },
+    "server_scoring_ms": {
+      "n": 100,
+      "mean": 248.3,
+      "p50": 247.1,
+      "p95": 257.0,
+      "p99": 262.3,
+      "max": 284.0
+    },
+    "failures": 0
+  },
+  "batch_of_20": {
+    "client_round_trip_ms": {
+      "n": 20,
+      "mean": 8464.3,
+      "p50": 8354.1,
+      "p95": 8791.6,
+      "p99": 8803.4,
+      "max": 8806.4
+    },
+    "server_scoring_ms": {
+      "n": 20,
+      "mean": 7935.1,
+      "p50": 7786.4,
+      "p95": 8298.7,
+      "p99": 8301.7,
+      "max": 8302.4
+    },
+    "client_ms_per_contract_p50": 417.7,
+    "failures": 0
+  },
+  "wall_seconds": 289.1
+}

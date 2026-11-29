@@ -2,7 +2,7 @@
 
 An explainable AI system that ranks Kenyan government contracts by integrity risk and presents them to auditors as a prioritised review queue. Addresses UN SDG 16: Peace, Justice and Strong Institutions.
 
-**Status (November 2026).** The research work is complete and frozen. Phase 1 audited the raw data and designed the preprocessing strategy. Phase 2 implemented it as a tested, leakage-controlled pipeline. Model evaluation then compared anomaly detectors under a pre-registered protocol, froze the selected model on 19 Nov 2026 (`737d16d`) and ran the held-out evaluation once. The frozen model is served through an authenticated scoring API in a Docker image, and an auditor dashboard, ProcureLens, uses it. Cloud hosting details are added in [Deployment](#deployment) once verified.
+**Status (November 2026).** The research work is complete and frozen. Phase 1 audited the raw data and designed the preprocessing strategy. Phase 2 implemented it as a tested, leakage-controlled pipeline. Model evaluation then compared anomaly detectors under a pre-registered protocol, froze the selected model on 19 Nov 2026 (`737d16d`) and ran the held-out evaluation once. The frozen model is served through an authenticated scoring API in a Docker image, and an auditor dashboard, ProcureLens, uses it. Both applications run on Azure Container Apps for the course evaluation, with persistent workspace storage; the verified cloud results are in [Deployment](#deployment).
 
 **What this system is not.** It ranks contracts for human review. It does not detect, prove or label corruption, and no score is a finding against any buyer or supplier.
 
@@ -65,7 +65,8 @@ An explainable AI system that ranks Kenyan government contracts by integrity ris
 | Flagging rule | 95th percentile of each model's training-period scores, fixed before the test period was scored |
 | Held-out result | EIF and IF practically tied: primary synthetic recall 0.446 against 0.443 |
 | Explanations | Validated SHAP attributions [14] for every flagged test contract of both models |
-| Serving | FastAPI scoring API in Docker; single contract p50 134.7 ms (local, 1 CPU, 2 GB) |
+| Serving | FastAPI scoring API in Docker; single contract p50 134.7 ms locally (1 CPU, 2 GB) and 717.6 ms client-side on Azure (0.5 vCPU, 1 GiB), see [Deployment](#deployment) |
+| Cloud | Azure Container Apps, France Central: scoring API and dashboard, private registry, managed identities, Blob Storage workspace; 70/70 cloud parity checks |
 | Interface | ProcureLens, a Streamlit auditor dashboard with a review workspace and a read-only research area |
 
 ---
@@ -108,7 +109,7 @@ Two components produce the ranking. A **rule-based composite index** $`R(c)`$ su
 ### Source and Access
 
 - **Source:** Kenya Public Procurement Regulatory Authority (PPRA), published through the Open Contracting Partnership Data Registry, publication 147 [1], in the Open Contracting Data Standard 1.1 [2].
-- **Licence:** the registry lists no explicit licence. Phase 1 recorded the data as open government data under Executive Order No. 2 of 2018. Permission from the publisher for redistribution has **not** been verified. The teaching team has approved a private, credential-protected Azure deployment for the coursework (see [Deployment](#deployment)).
+- **Licence:** the registry lists no explicit licence. Phase 1 recorded the data as open government data under Executive Order No. 2 of 2018. Permission from the publisher for redistribution has **not** been verified. The teaching team has accepted a credential-protected Azure deployment for the coursework (see [Deployment](#deployment)); that is course-level acceptance, not publisher permission.
 - **Use in this project:** course work for 04-652 AI System Design and review by authorised evaluators only.
 - **What the repository holds:** code, documentation, aggregate results, figures and small hand-labelled samples. It does not hold the raw release, the processed tables, the ranked contract lists or the fitted model artefacts. Each user downloads the release from the registry (see [How to Reproduce](#how-to-reproduce)).
 - **`data/labels/`:** hand-labelled validation samples: supplier-name pairs for entity resolution, a single-bidding check and the face-validity review sheet. They contain fields copied from the public release, such as buyer and supplier names. They are kept because the reported validation results depend on them.
@@ -1126,7 +1127,7 @@ Both containers were healthy and the dashboard health endpoint returned HTTP 200
 
 All figures are runtime snapshots, not peak measurements or cloud benchmarks; the AMD64 ones ran under emulation on ARM64. The allocation of 0.5 vCPU and 1 GiB per application worked locally for both architectures; it is still to be confirmed in the cloud.
 
-Cloud latency: **TBC** after deployment.
+Cloud latency: see [Deployment](#deployment).
 
 ---
 
@@ -1149,7 +1150,7 @@ Cloud latency: **TBC** after deployment.
 **Teaching-team guidance (28 Nov 2026).** The TA asked that the system be accessible to non-technical people. The TA also confirmed:
 
 - 29 Nov is the deadline for the GitHub update, and written reports are optional;
-- a private Azure deployment with dashboard credentials is acceptable for the coursework;
+- a restricted, credential-protected Azure deployment is acceptable for the coursework;
 - the final presentation demonstration may run locally.
 
 This is course approval. It is not permission from the data publisher to redistribute the release.
@@ -1178,7 +1179,7 @@ This is a display configuration, not access control or data isolation. The resea
 - AMD64 dashboard `d560b506eb43`, built in 2.2 s;
 - frozen AMD64 API image unchanged (`907586593598`).
 
-The short build times reflect cached layers. In auditor mode the browser showed the four intended pages. Live scores from the frozen API, screening checks and suggested steps were presented on the contract pages. Versions 4.2 and 4.1 are kept as fallbacks. A browser walk-through in research mode with v4.3, the example check against the real API with v4.3, and v4.3 container memory figures are not recorded: **TBC**. This is the final interface; no further development is planned.
+The short build times reflect cached layers. In auditor mode the browser showed the four intended pages. Live scores from the frozen API, screening checks and suggested steps were presented on the contract pages. Versions 4.2 and 4.1 are kept as fallbacks. The research-mode walk-through, the example check against the real API and resource figures were later recorded on Azure (see [Deployment](#deployment)). This is the final interface; no further development is planned.
 
 Auditor-mode pages no longer repeat the training period. The priority panel reads "More unusual than 97% of reference contracts". A short notice keeps the August 2026 end of the historical data. Help & About explains, in a few lines, that reference contracts are 2018 to 2023 awards, that history runs to August 2026, that added contracts never update either, and how temporary storage behaves. Research mode keeps the full scientific detail. The scoring method, the percentages and the storage logic are unchanged. Versions 4.2 and 4.1 remain fallbacks.
 
@@ -1220,7 +1221,7 @@ Auditor-mode pages no longer repeat the training period. The priority panel read
 - The model comparison reports the held-out tie and its caveats, citing the evaluation records. It keeps the equal-budget research comparison (5% each) apart from operational flagging at the frozen thresholds (EIF 3.6%, IF 3.1%).
 - Methodology and limitations separates fitted references (training only) from the serving history used by f4 and f5 (strictly earlier awards in the release, including earlier test-period awards), states that the release ends in August 2026 and is not updated by imports, and describes face-validity codes as likely data errors, not confirmed ones.
 
-**Storage.** Append-only JSON-lines events behind one interface with two backends. *Local* (default): a file with a lock; in the hosted demo it is temporary container storage, cleared on restart. *Blob* (`TRIAGE_STORE=blob`): one Azure append blob reached through a managed identity, with no keys or connection strings. Each blob write is conditional on the blob's current length, so concurrent writers cannot interleave, and a retried event id is recognised. The Blob backend is implemented and tested against an in-memory double; it is enabled only after the temporary deployment is verified and approved. Workspace data is kept until evaluations end, then exported and deleted. Hosted storage: **TBC**.
+**Storage.** Append-only JSON-lines events behind one interface with two backends. *Local* (default): a file with a lock; in the hosted demo it is temporary container storage, cleared on restart. *Blob* (`TRIAGE_STORE=blob`): one Azure append blob reached through a managed identity, with no keys or connection strings. Each blob write is conditional on the blob's current length, so concurrent writers cannot interleave, and a retried event id is recognised. The Blob backend is tested against an in-memory double and has been enabled on Azure (see [Deployment](#deployment)). Append-only behaviour is enforced by the application; the blob is not an immutable or cryptographically tamper-proof ledger. Workspace data is kept until evaluations end, then exported and deleted.
 
 **Tests.**
 
@@ -1235,45 +1236,106 @@ Auditor-mode pages no longer repeat the training period. The priority panel read
 
 ## Deployment
 
-<!-- TODO: fill in from verified cloud results only. -->
+**Status, 29 Nov 2026.** Both applications are deployed on Azure Container Apps and verified with the checks below. Results are as observed by the owner; nothing in this section is an estimate unless it says so. Cloud addresses and credentials are shared with evaluators separately and are not in this repository.
 
-**Preparation completed (26 Nov 2026).** Azure CLI authenticated with the Container Apps extension (1.3.0b6). The Azure for Students subscription is enabled with its full credit and no spending in November at the time of the check. No resource groups or budgets existed. The subscription allows five regions (UAE North, Italy North, Spain Central, France Central, Austria East); all five offer Container Apps, Container Registry and Storage. With the owner's approval the providers `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.Storage` and `Microsoft.ManagedIdentity` were registered.
-
-**Infrastructure created (27 Nov 2026, owner-reported and checked in the terminal).**
-
-- Region France Central.
-- A USD 25 monthly subscription budget exists. Its individual alert settings are still to be confirmed.
-- Resource group `rg-procurelens`: Succeeded.
-- Registry `acrprocurelensab3a47`: Basic tier, Succeeded, admin user disabled, anonymous pull disabled, ARM token authentication enabled, legacy registry permissions mode. Its repositories are empty.
-- Managed identity `id-procurelens-pull`, with AcrPull verified at registry scope.
-- Container Apps environment `cae-procurelens`: Succeeded, consumption workload profile, no log destination and no Log Analytics workspace. The first workload-profile list command returned an internal server error; inspecting the resource directly then confirmed the configuration.
-
-No image has been uploaded, no application deployed and no storage account created. The registry is estimated at about USD 0.17 a day; actual charges are not yet visible.
+### Configuration
 
 | Item | Value |
 | --- | --- |
-| Platform | Azure Container Apps environment `cae-procurelens` (consumption profile) and private registry `acrprocurelensab3a47` (Basic, admin user off, anonymous pull off), resource group `rg-procurelens` |
-| Region | France Central |
-| Images | AMD64 API `907586593598` (unchanged, verified 20/20) and the v4.3 AMD64 dashboard `d560b506eb43` in auditor mode (built locally; 185/185 source regression tests and auditor-mode browser scoring observed; research-mode browser and full example checks pending; v4.2 `a882a5457e13` and v4.1 `4dd2d47f861b` kept as fallbacks); to be pushed only to the private registry; upload **TBC** |
-| Registry access | user-assigned identity `id-procurelens-pull` with AcrPull on the registry only (verified) |
-| Dashboard URL | **TBC** (shared with evaluators separately) |
-| API URL | **TBC**; API key shared with evaluators separately |
-| Secrets | API key and passphrase as Container Apps secrets, never in images, the repository or logs |
-| Replicas | planned: 1 per app during evaluations |
-| Resources | planned: 0.5 vCPU and 1 GiB per app (verified locally on ARM64 and emulated AMD64; cloud **TBC**) |
-| Logs | environment created with no log destination (verified) |
-| Display mode | `TRIAGE_MODE=auditor` by default; `research` for the technical evaluation, set as an environment variable (a display setting, not access control) |
-| Workspace storage | temporary first, then Azure Blob Storage with managed identity and no shared keys; **TBC** |
-| Cloud parity check | **TBC** (`serving/check_endpoint.py`, 50 contracts plus the affected-names set) |
-| Cloud example check | **TBC** (`python -m dashboard.check_example`) |
-| Cloud latency | **TBC** (`serving/benchmark.py`) |
-| Cost | estimated, not measured: about USD 13 expected and about USD 31 if both apps were always active, in France Central until 11 Dec; USD 25 monthly budget created, alert settings to be confirmed. Actual cost **TBC** |
+| Platform | Azure Container Apps environment `cae-procurelens` (consumption workload profile), resource group `rg-procurelens`, France Central, Azure for Students subscription |
+| Images | uploaded unchanged to the private registry `acrprocurelensab3a47` (Basic; admin user and anonymous pull disabled). API digest `sha256:907586593598bfef20cfd4e645b51a379fe403232cf90a252541ce0566ceac7f`; dashboard digest `sha256:d560b506eb430c9b41cfeb488a42d75c4334c3058d813b9669cb3234ca1d9fd9`. Neither image was rebuilt for the cloud |
+| Resources | 0.5 vCPU, 1 GiB memory and 2 GiB ephemeral storage per application; minimum and maximum replicas 1 |
+| Ingress | external HTTPS for both applications; insecure HTTP disabled. The services are externally reachable and credential-protected, not isolated on a private network; the registry and the storage container are private |
+| Image pulls | user-assigned identity `id-procurelens-pull` with AcrPull on the registry only |
+| Secrets | API key and dashboard passphrase as Container Apps secrets; by design not written to images, the repository or application logs (checked by targeted searches, not an exhaustive audit) |
+| API | `/docs` and `/openapi.json` disabled (`TRIAGE_DOCS=0`); `X-API-Key` on every route except `/health` |
+| Dashboard | hosted mode (fails closed without a passphrase); display mode set by the administrator through `TRIAGE_MODE` (a display setting, not access control). **Auditor mode is the default** for evaluators; research mode is switched on separately to show the scientific evidence. The switch back to auditor mode was verified on 29 Nov: the owner confirmed it worked and desktop screenshots show the four intended navigation entries, EX-002 and its retained review history |
+| Workspace storage | Azure Blob Storage, see below |
 
-The cost estimate uses the Azure retail price list for France Central and states its assumptions; see `deployment/AZURE_DEPLOYMENT.md`. The staged commands, verification gates, Blob Storage set-up and retirement steps are in the same file.
+### Persistent workspace storage
 
-**Data governance.** Hosting the dashboard bundle and the serving artefact, both derived from the PPRA release, is planned only as a temporary, private coursework demonstration, with access limited to course evaluators. On 28 Nov the teaching team confirmed that a private Azure deployment with dashboard credentials is acceptable for the coursework, and that the presentation demonstration may run locally. Permission from the data publisher for redistribution has not been verified.
+- StorageV2 account, Standard LRS, France Central, with one private container.
+- Shared-key authentication disabled, anonymous blob access disabled, HTTPS required, minimum TLS 1.2.
+- A dedicated user-assigned identity, `id-procurelens-dashboard`, holds Storage Blob Data Contributor at the scope of that one container (verified). Both the pull and the storage identities are attached to the dashboard (verified), and `AZURE_CLIENT_ID` names the storage identity explicitly.
+- Enabled through environment settings only (`TRIAGE_STORE=blob`); no image was rebuilt.
+- The temporary workspace was exported before the switch. The persistent workspace starts empty; the seven fictional example contracts were imported again. The earlier records cannot be loaded into the blob, which is a documented limitation of the switch, not a defect.
+- Append-only behaviour is enforced by the application. The storage role could delete or overwrite the blob, so this is not an immutable or tamper-proof audit ledger.
 
-**Hand-labelled samples in the repository.** The files in `data/labels/` were committed during Phase 2 and model evaluation and are read by `phase2_implementation/notebooks/pipeline_execution.ipynb`, `model_evaluation/er_expanded.py` and `model_evaluation/face_validity.py`. Ten of the fourteen hold record-level information from the release: supplier-name pairs, buyer and supplier names, OCIDs, tender ids and titles, award values and dates. The face-validity sheet also holds the owner's provisional codes, notes and a few public web links about named contracts. They are kept because the reported entity-resolution and face-validity results depend on them, and any request for withdrawal must be assessed, including copies in Git history. Repository visibility is an outstanding owner decision. Restricting access to course evaluators is recommended, subject to course requirements; it does not establish publisher permission.
+### Verified cloud results (29 Nov 2026)
+
+**Scoring API.**
+
+| Check | Result |
+| --- | --- |
+| Provisioning and running state; deployed digest | Succeeded, Running; digest matches the upload |
+| `/health` over HTTPS | 200, `{"status":"ok"}` |
+| `/health` over plain HTTP | 301 redirect |
+| `/model` without a key, with a wrong key, with the right key | 401, 401, 200 |
+| `/docs` without a key; `/docs` and `/openapi.json` with a key | 401; 404 and 404 |
+| Authenticated request of 70,000 bytes | 413 |
+| Parity with the official frozen bundle (`python -m serving.check_endpoint`) | 50/50 random held-out contracts and 20/20 whitespace-sensitive cases: 70/70, features, EIF scores and flags equal, no failed checks |
+| Fictional example check (`python -m dashboard.check_example`) | passed against both the local and the Azure API: 7 scored, 3 prioritised, 0 failures, 0 pending; artefact fingerprint and both thresholds (EIF 0.5439721468420403, IF 0.5637224653931433) verified |
+
+The parity checks are inference consistency checks against the frozen bundle. They are not a new model evaluation, and the held-out evaluation was not rerun.
+
+**Dashboard.**
+
+| Check | Result |
+| --- | --- |
+| Provisioning, `/_stcore/health` | Succeeded, 200 |
+| Wrong passphrase; right passphrase | refused; accepted |
+| Auditor mode | the four intended pages; seven fictional contracts imported and scored, review statuses recorded |
+| Persistence on Blob | records, review notes and original review times unchanged after the application was stopped (`runningStatus` Stopped) and started again |
+| Duplicate import | the same CSV again: 7 rows read, 7 skipped as already in the queue, 0 invalid, 0 ready to score |
+| Review conflict | two browser sessions on fictional contract EX-002: session B saved "In progress" (the third review event); session A's stale "Completed: cleared" was refused and the newer review was shown; B's review was kept |
+| Research mode | after the switch: all seven workspace contracts and their statuses kept; historical cases, precomputed SHAP charts and descriptions, model comparison and methodology pages shown; Blob storage still active; scoring service reachable |
+| Review history after the switch | EX-002 shows its three accepted entries with their original times: Awaiting review (08:13 UTC), In progress (08:13 UTC), In progress (08:29 UTC, session B's accepted review); session A's refused review does not appear (screenshot) |
+| Return to auditor mode (29 Nov) | owner confirmed the interface worked; desktop screenshots show the four navigation entries, fictional EX-002 in progress, its priority and screening checks, and the three accepted review entries with their original times. The desktop historical SHAP chart was also captured in research mode without case identifiers |
+| Mobile access (Android, Wi-Fi, screenshots) | all seven pages in research mode; seven fictional contracts (six awaiting review, one in progress, none completed, three prioritised); Blob shown as the active back end; scoring service healthy; historical comparison started from the phone matched (EIF 0.712759, IF 0.728552) with the artefact fingerprint verified |
+| Mobile access (iPhone, Chrome, mobile data) | successful access, as reported by the owner; no screenshots |
+| Frozen against live (historical case) | EIF 0.712759 frozen and live; IF 0.728552 frozen and live; equal at the six decimals shown; artefact provenance verified |
+
+The review-conflict test verifies the application's optimistic concurrency check. Simultaneous low-level appends to the blob were tested only against an in-memory double, not in the cloud.
+
+**Restart behaviour.** A revision restart was refused: Azure returned an error stating that Express environments do not support revision restart, and the `latestReadyRevisionName` query returned an empty value (the active revision was `procurelens--latest`). The environment type was not investigated further. The application-level stop and start (REST API, version 2026-01-01) worked and was used for the persistence test. The deployment guide now uses that procedure.
+
+**Latency** (`benchmarks/latency_azure-francecentral-0.5cpu-1gib.json`, measured 29 Nov 2026, 07:57 UTC): sequential requests from one client on the owner's Mac, a new connection per request, five untimed warm-up requests per scenario, held-out contracts (seed 2), 289.1 s in total.
+
+| Scenario | Timed requests | Client p50 | Client p95 | Client p99 | Server p50 | Server p95 | Failures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| One contract per request | 100 | 717.6 ms | 819.2 ms | 819.7 ms | 247.1 ms | 257.0 ms | 0 |
+| 20 contracts per request | 20 | 8,354.1 ms | 8,791.6 ms | 8,803.4 ms | 7,786.4 ms | 8,298.7 ms | 0 |
+
+- These figures describe this sequential workload only, not concurrent capacity.
+- Client time includes the network path from the owner's location, TLS set-up for each new connection and request handling; the parts were not measured separately.
+- The local Docker benchmark (1 CPU, 2 GB) is not directly comparable: it ran on the same machine as the client and with twice the CPU. Its server-side p50 was 132.4 ms for one contract and 2,330.8 ms for 20.
+- The cause of the slower batch scoring on Azure was not measured.
+
+**Resource use** (Azure Metrics, one-hour windows, one-minute granularity, maximum aggregation). The windows were not aligned with the benchmark, so these are observed monitoring values, not peak-load measurements.
+
+| Metric | API | Dashboard |
+| --- | ---: | ---: |
+| CPU | 0.004 cores | 0.13 cores |
+| Memory working set | 419.4 MB | 493.4 MB |
+
+**Cost.** An Azure billing view on 29 Nov showed USD 0.37 for Container Registry and USD 0.05 for Container Apps, USD 0.42 in total, with USD 99.58 of student credit remaining. It predates the storage account, and Azure billing can lag. The earlier estimate (about USD 13 expected, about USD 31 if both applications were always active, to 11 Dec; see `deployment/AZURE_DEPLOYMENT.md`) is still an estimate. A USD 25 monthly budget exists; its alert thresholds are not yet confirmed.
+
+**Security scope.** These are targeted functional checks, not a penetration test or a security audit. Both applications have external HTTPS addresses protected by application-level authentication (API key, shared passphrase); there is no private-network isolation. No claim of comprehensive security testing or production readiness is made.
+
+### Not yet verified
+
+- Confirm the current auditor-mode setting and the complete seven-contract queue after the temporary research-mode screenshot session, before evaluator access.
+- Mobile use beyond the checks above. On narrow screens some tables need horizontal scrolling; the SHAP bars did not appear in the Android screenshots, though the text explanations did; the Android phone had loading problems on its cellular connection (cause not established); imports and new scoring were not tested from a phone. This is not a claim of full mobile compatibility.
+- The saved output files of the relative-value and f4-percentile experiments have not yet been re-checked against the figures in the results write-up.
+- Budget alert thresholds and current costs after the storage account was added.
+- The exact Canvas requirements, and the TA's answer on private repository access.
+- Publisher permission for hosting and redistribution (see below).
+
+The submitted state is tagged `submission-2026-11-29` (commit `4d3e653`). Deployment documentation after that tag is a separate commit.
+
+**Data governance.** The dashboard bundle and the serving artefact, both derived from the PPRA release, are hosted only as a temporary, credential-protected coursework demonstration, with access intended for course evaluators. On 28 Nov the teaching team confirmed that a restricted Azure deployment with dashboard credentials is acceptable for the coursework, and that the presentation demonstration may run locally. That is course-level acceptance only. Permission from the data publisher for hosting and redistribution has not been verified.
+
+**Hand-labelled samples in the repository.** The files in `data/labels/` were committed during Phase 2 and model evaluation and are read by `phase2_implementation/notebooks/pipeline_execution.ipynb`, `model_evaluation/er_expanded.py` and `model_evaluation/face_validity.py`. Ten of the fourteen hold record-level information from the release: supplier-name pairs, buyer and supplier names, OCIDs, tender ids and titles, award values and dates. The face-validity sheet also holds the owner's provisional codes, notes and a few public web links about named contracts. They are kept because the reported entity-resolution and face-validity results depend on them, and any request for withdrawal must be assessed, including copies in Git history. The repository is currently public, by the owner's decision, pending the TA's answer on private access; repository visibility and these files remain open decisions. Restricting access to course evaluators is recommended, subject to course requirements; it does not establish publisher permission.
 
 After the presentation on 11 Dec 2026, the shared API key is retired, workspace data is exported and deleted after the owner's confirmation, and the resource group is deleted.
 
@@ -1287,8 +1349,11 @@ After the presentation on 11 Dec 2026, the shared API key is retired, workspace 
 - **History is fixed.** The lookup history ends with the release. A new contract's buyer history does not include awards not in the release.
 - **Identity.** OCIDs are not unique contract identities, so historical matching uses the nine scoring inputs. Identical inputs do not prove two records are the same award.
 - **Explanations are offline only.** Live scores carry no SHAP values.
-- **Shared access.** One passphrase and one API key; reviewer names are self-declared.
-- **Data permissions.** Permission from the publisher to redistribute the PPRA release has not been verified. The teaching team approved private, credential-protected hosting for course evaluation only.
+- **Shared access.** One passphrase and one API key; reviewer names are self-declared. Both applications are reachable on the internet over HTTPS behind application-level authentication, not a private network.
+- **Audit record.** Append-only behaviour is enforced by the application, not by the storage; the workspace is not a tamper-proof ledger.
+- **Restart method.** Revision restart is refused in this Azure environment; the application is stopped and started instead.
+- **Data permissions.** Permission from the publisher to host or redistribute the PPRA release has not been verified. The teaching team accepted credential-protected hosting for course evaluation only.
+- **Event time, not publication time.** Leakage controls order records by tender closing date. When each record actually became available was not reconstructed, so history features may use records an auditor could not yet have seen.
 
 ---
 

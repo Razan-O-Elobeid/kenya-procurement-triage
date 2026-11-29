@@ -1,22 +1,25 @@
 # ProcureLens on Azure: cost estimate, staged deployment and retirement
 
-Status on 29 Nov 2026 (infrastructure from 27 Nov; images from 29 Nov):
+Status on 29 Nov 2026 (infrastructure from 27 Nov; images, apps and storage from 29 Nov):
 
 | Stage | State |
 | --- | --- |
-| Budget | done: USD 25 monthly; alert settings to be confirmed |
+| Budget | done: USD 25 monthly; alert thresholds still to be confirmed |
 | 1. Resource group | done |
 | 2. Registry | done |
-| 3. Push images | **not started** (course approval received; both images built; API parity and dashboard source tests passed; dashboard runtime checks and owner's hosting decision outstanding) |
+| 3. Push images | done with the owner's approval; both images unchanged; one dashboard upload retried after a network time-out |
 | 4. Pull identity | done |
 | 5. Container Apps environment | done |
-| 6 to 8. API, dashboard, Blob Storage | not started |
+| 6. API | done; Gates 6a to 6c passed (security checks, 70/70 parity, example check, latency) |
+| 7. Dashboard | done; Gate 7 passed, with the restart replaced by an application stop and start (see Stage 7) |
+| 8. Blob Storage | done; persistence, duplicate and review-conflict tests passed |
+| 9. Evaluations | in progress: auditor mode is the default; return to auditor mode verified on 29 Nov with EX-002 and its review history accessible; research mode used separately for scientific evidence. Confirm the current setting after the screenshot session |
 
-Results marked "done" were reported by the owner and checked in the terminal. Every remaining stage that creates or changes a cloud resource waits for the owner's explicit approval. Results go into the README only after they have been observed.
+Results marked "done" were reported by the owner from the terminal, the browser and the Azure portal. The measured values are in the README's Deployment section. Every further change to a cloud resource waits for the owner's explicit approval.
 
 Ground rules for every stage:
 
-- Use the two existing images on the owner's Mac after completing the remaining dashboard runtime checks. Never rebuild them for the cloud.
+- Use the two existing images on the owner's Mac. Never rebuild them for the cloud. (Both were uploaded unchanged on 29 Nov.)
   - Scoring API: `triage-api:amd64`, image `907586593598` (frozen; 20/20 parity on AMD64).
   - Dashboard: the v4.3 AMD64 image, `procurelens:v4.3-amd64`, image `d560b506eb43` (final interface; 185/185 tests on the owner's Mac). The v4.2 image `a882a5457e13` (`procurelens:v4.2-amd64`) and the v4.1 image `4dd2d47f861b` (`procurelens:v4.1-amd64`) are the fallbacks.
 - Both images contain PPRA-derived records. They go to the private registry only.
@@ -88,7 +91,7 @@ Per extra day in France Central: about USD 0.95 if idle and about USD 2.76 if al
 **Gate 0. Owner decisions.**
 
 - Region: **France Central, decided.**
-- Data governance: **course approval received 28 Nov.** The TA confirmed that a private Azure deployment with dashboard credentials is acceptable for the coursework, and that the presentation may run locally. Publisher permission for redistribution is still unverified, so access stays limited to course evaluators. Stage 3 still needs the owner's explicit hosting decision after considering unresolved publisher permission; course approval alone is not that permission.
+- Data governance: **course approval received 28 Nov.** The TA confirmed that a restricted, credential-protected Azure deployment is acceptable for the coursework, and that the presentation may run locally. Publisher permission for redistribution is still unverified, so access stays limited to course evaluators. Stage 3 still needs the owner's explicit hosting decision after considering unresolved publisher permission; course approval alone is not that permission.
 
 **Done:** a USD 25 monthly budget exists on the subscription. Still to do: open it and check the four alerts below, and that they email the owner.
 
@@ -316,14 +319,17 @@ Gate 7:
 - Open a case and record a review.
 - The sidebar shows four pages (auditor mode, the default). Help & About opens.
 - Research mode, for the technical evaluation only (see the display mode section below): open a historical case; the SHAP panel shows, and "Compare with the live scoring service" matches for EIF and IF with the artefact verified. Methodology and limitations shows the temporary storage line.
-- Temporary storage really is temporary (optional, and it empties the workspace):
+- **Restart (corrected procedure).** In this environment `az containerapp revision restart` was refused: Azure returned an error stating that Express environments do not support revision restart. The query for `latestReadyRevisionName` also returned an empty value; the active revision was `procurelens--latest`. The environment type was not investigated further. Use the application-level stop and start instead, which worked on 29 Nov:
 
   ```bash
-  REV=$(az containerapp revision list -n "$DASH_APP" -g "$RG" --query "[0].name" -o tsv)
-  az containerapp revision restart -n "$DASH_APP" -g "$RG" --revision "$REV"
+  APP_ID=$(az containerapp show -n "$DASH_APP" -g "$RG" --query id -o tsv)
+  az rest --method post --url "https://management.azure.com${APP_ID}/stop?api-version=2026-01-01"
+  az containerapp show -n "$DASH_APP" -g "$RG" --query properties.runningStatus -o tsv   # Stopped
+  az rest --method post --url "https://management.azure.com${APP_ID}/start?api-version=2026-01-01"
+  az containerapp show -n "$DASH_APP" -g "$RG" --query properties.runningStatus -o tsv   # Running
   ```
 
-  After the restart the workspace is empty again.
+  With temporary storage, the workspace is empty after the start. With Blob Storage (Stage 8) it is unchanged. Wait for `Running` and the health check before logging in.
 - Resource use: `az containerapp show -n "$DASH_APP" -g "$RG" --query "properties.template.containers[0].resources"` shows 0.5 vCPU and 1Gi. Memory metrics are visible in the portal under the app's Metrics page. Application logs are not kept (logs destination none).
 
 **Display mode.** The dashboard reads `TRIAGE_MODE` at start-up: `auditor` (default, four pages) or `research` (seven pages, with the historical cases, model comparison and methodology). It is a display configuration, not access control or data isolation. The research pages are in the image either way, and anyone who can change the app's settings can turn them on. Access to the application itself is still decided by the passphrase.
@@ -335,7 +341,7 @@ az containerapp update -n "$DASH_APP" -g "$RG" --set-env-vars TRIAGE_MODE=resear
 az containerapp update -n "$DASH_APP" -g "$RG" --set-env-vars TRIAGE_MODE=auditor
 ```
 
-Each change creates a new revision, and the new revision starts with a new container. Until persistent storage (Stage 8) is configured, switching may therefore discard the temporary workspace records, including imports and reviews. Export anything worth keeping from the review queue before switching, and import again afterwards if needed. With Blob Storage the records survive the switch.
+Changing the mode updates application configuration and may temporarily interrupt access. A distinct new revision for every switch has not been established in this environment. Without persistent storage, a container replacement may discard temporary records. With Blob Storage, persistence was verified on 29 Nov: all seven contracts and their statuses remained after the switch to research mode, and EX-002 and its three accepted review entries remained accessible after returning to auditor mode.
 
 The fail-closed check (no passphrase means no access) was verified locally. It is not repeated in the cloud, because that would mean deploying a revision without its passphrase.
 
@@ -366,29 +372,41 @@ az containerapp update -n "$DASH_APP" -g "$RG" --set-env-vars \
   TRIAGE_BLOB_CONTAINER="$BLOB_CONTAINER" TRIAGE_BLOB_NAME=events.jsonl AZURE_CLIENT_ID="$DASH_CLIENT"
 ```
 
+Also check that adding the storage identity kept the pull identity:
+
+```bash
+az containerapp identity show -n "$DASH_APP" -g "$RG" --query "userAssignedIdentities" -o json   # both identities listed
+```
+
 Least privilege:
 
 - The dashboard identity can read and write blobs in one container only. It has no rights on the account, the registry or anything else.
 - The pull identity can only pull images.
 - No account keys or connection strings exist anywhere, because shared-key access is disabled.
+- Append-only is a property of the application, not of the storage: the role could delete or overwrite the blob. The workspace is not an immutable or tamper-proof ledger.
+- Your own account has no data-plane role, so `az storage blob` commands will fail for you; read the record through the dashboard's export.
 
 Gate 8:
 
 - `az storage account show -n "$SA" -g "$RG" --query "{sharedKey:allowSharedKeyAccess, publicBlob:allowBlobPublicAccess, tls:minimumTlsVersion}" -o table` shows `False`, `False` and `TLS1_2`.
 - `az role assignment list --scope "$SCOPE" --query "[].roleDefinitionName" -o tsv` shows only `Storage Blob Data Contributor`.
-- Methodology and limitations reports "Azure Blob Storage append blob (persistent)", and the temporary-storage notice is gone.
-- **Persistence test:** import the example CSV and record one review. Restart the revision (Stage 7 commands). Log in again: all seven cases and the review are still there.
+- **Help & About** (auditor mode) reports "Azure Blob Storage append blob (persistent)" as the workspace storage, and the temporary-storage notice is gone. In research mode, Methodology and limitations shows the same line.
+- **Persistence test:** import the example CSV and record one review. Stop and start the application (Stage 7 commands). Log in again: all seven cases and the review, with its original time, are still there.
 - **Duplicate test:** import the example CSV again. Nothing is added; the rows appear as skipped re-imports.
 - **Concurrency test:** in two browser windows, open the same case and submit a review in each. The second is refused with the newer review shown.
 
-### Stage 9. During the evaluations (1 to 11 Dec)
+**Gate 8 result (29 Nov).** All checks above passed. Persistence after stop and start; duplicate import 7 read and 7 skipped; on fictional contract EX-002 the stale review was refused and the newer one kept. Simultaneous low-level blob appends were not tested in the cloud; they are covered by the in-memory tests only.
+
+### Stage 9. During the evaluations (technical evaluation 4 Dec; presentation 11 Dec)
 
 - Keep one replica per app.
+- Mode: **auditor by default** (decision S27, revised 29 Nov). For the scientific part of an evaluation, switch to research with the Stage 7 command, wait until the updated application is running and `/_stcore/health` returns 200, then log in again; switch back to auditor afterwards. Blob keeps the workspace across switches (verified on 29 Nov).
+- Mobile access was checked on 29 Nov (Android on Wi-Fi with screenshots; iPhone on mobile data, owner-reported). The demonstrations run from the owner's laptop.
 - If cost needs cutting between sessions, with the owner's approval:
   - `az containerapp update -n "$DASH_APP" -g "$RG" --min-replicas 0`;
   - restore with `--min-replicas 1` at least an hour before an evaluation.
 - The API key and passphrase stay the same until 11 Dec, as decided.
-- Check cost daily (Section 2).
+- Check cost every few days (Section 2). The 29 Nov billing view showed USD 0.42 in total, before the storage account existed.
 
 ---
 
