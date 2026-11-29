@@ -1,0 +1,10 @@
+{
+  "protocol": "7.4, amendment 6c0cd50",
+  "rule": "adopt only if the fold-averaged range across the 2-, 3- and 4-indicator groups falls by at least half",
+  "mean_range_original": 0.08541956029463851,
+  "mean_range_percentile": 0.12693407675582402,
+  "range_ratio": 1.4860071430710844,
+  "adopted": false,
+  "mean_spearman": 0.8166965871797085,
+  "mean_jaccard_top5": 0.3139444872806022
+}

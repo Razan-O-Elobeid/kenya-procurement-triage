@@ -1,0 +1,112 @@
+{
+  "protocol": "7.3, amendment 6c0cd50",
+  "baseline_14_inputs": {
+    "stability": 0.9915800368117347,
+    "recall_value": 0.11659751037344399,
+    "recall_date": 0.8423236514522822,
+    "recall_value_x5": 0.059751037344398336,
+    "recall_primary": 0.47946058091286303,
+    "spearman_R": 0.2215085779087779,
+    "jaccard_top5_baseline": 1.0
+  },
+  "variants": {
+    "buyer": {
+      "value_gain": 0.040248962655601656,
+      "value_x5_gain": 0.009543568464730298,
+      "primary_change": 0.004979253112033288,
+      "passes": false,
+      "primary": 0.4844398340248963,
+      "means": {
+        "stability": 0.9894830078295433,
+        "recall_value": 0.15684647302904564,
+        "recall_date": 0.8120331950207469,
+        "recall_value_x5": 0.06929460580912863,
+        "recall_primary": 0.4844398340248963,
+        "spearman_R": 0.21132030714357503,
+        "jaccard_top5_baseline": 0.7680979062300652
+      }
+    },
+    "category": {
+      "value_gain": 0.046058091286307085,
+      "value_x5_gain": 0.01120331950207469,
+      "primary_change": 0.008298755186721962,
+      "passes": false,
+      "primary": 0.487759336099585,
+      "means": {
+        "stability": 0.9903917619498428,
+        "recall_value": 0.16265560165975107,
+        "recall_date": 0.8128630705394191,
+        "recall_value_x5": 0.07095435684647303,
+        "recall_primary": 0.487759336099585,
+        "spearman_R": 0.208047705782668,
+        "jaccard_top5_baseline": 0.7893249107748224
+      }
+    }
+  },
+  "adopted": null,
+  "reference_levels_validation": {
+    "buyer": [
+      {
+        "fold": 1,
+        "buyer": 0.8805,
+        "category": 0.1103,
+        "none": 0.0089,
+        "overall": 0.0002
+      },
+      {
+        "fold": 2,
+        "buyer": 0.926,
+        "category": 0.0622,
+        "none": 0.0118
+      },
+      {
+        "fold": 3,
+        "buyer": 0.9489,
+        "category": 0.0414,
+        "none": 0.0097
+      },
+      {
+        "fold": 4,
+        "buyer": 0.9407,
+        "category": 0.0436,
+        "none": 0.0157
+      },
+      {
+        "fold": 5,
+        "buyer": 0.964,
+        "category": 0.0244,
+        "none": 0.0116
+      }
+    ],
+    "category": [
+      {
+        "fold": 1,
+        "category": 0.9905,
+        "none": 0.0089,
+        "overall": 0.0006
+      },
+      {
+        "fold": 2,
+        "category": 0.9882,
+        "none": 0.0118
+      },
+      {
+        "fold": 3,
+        "category": 0.9903,
+        "none": 0.0097
+      },
+      {
+        "fold": 4,
+        "category": 0.9843,
+        "none": 0.0157
+      },
+      {
+        "fold": 5,
+        "category": 0.9884,
+        "none": 0.0116
+      }
+    ]
+  },
+  "eif_reevaluation": null,
+  "note": "synthetic recall measures sensitivity to injected distortions, not corruption detection"
+}

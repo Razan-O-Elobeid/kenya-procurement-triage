@@ -13,7 +13,7 @@ Status on 29 Nov 2026 (infrastructure from 27 Nov; images, apps and storage from
 | 6. API | done; Gates 6a to 6c passed (security checks, 70/70 parity, example check, latency) |
 | 7. Dashboard | done; Gate 7 passed, with the restart replaced by an application stop and start (see Stage 7) |
 | 8. Blob Storage | done; persistence, duplicate and review-conflict tests passed |
-| 9. Evaluations | in progress: auditor mode is the default; return to auditor mode verified on 29 Nov with EX-002 and its review history accessible; research mode used separately for scientific evidence. Confirm the current setting after the screenshot session |
+| 9. Demonstration operations | in progress: auditor mode is the default; return to auditor mode verified on 29 Nov with EX-002 and its review history accessible; research mode used separately for scientific evidence. Confirm the current setting after the screenshot session |
 
 Results marked "done" were reported by the owner from the terminal, the browser and the Azure portal. The measured values are in the README's Deployment section. Every further change to a cloud resource waits for the owner's explicit approval.
 
@@ -91,7 +91,7 @@ Per extra day in France Central: about USD 0.95 if idle and about USD 2.76 if al
 **Gate 0. Owner decisions.**
 
 - Region: **France Central, decided.**
-- Data governance: **course approval received 28 Nov.** The TA confirmed that a restricted, credential-protected Azure deployment is acceptable for the coursework, and that the presentation may run locally. Publisher permission for redistribution is still unverified, so access stays limited to course evaluators. Stage 3 still needs the owner's explicit hosting decision after considering unresolved publisher permission; course approval alone is not that permission.
+- Data governance: the owner approved the restricted, credential-protected deployment. Access must remain restricted. Publisher permission for hosting and redistribution is still unverified; the deployment approval does not establish publisher permission.
 
 **Done:** a USD 25 monthly budget exists on the subscription. Still to do: open it and check the four alerts below, and that they email the owner.
 
@@ -114,7 +114,7 @@ Daily check during deployment:
 - Cost data can lag by up to about a day, so a quiet day is not proof of zero cost.
 - Also check the remaining credit on the Education hub page.
 
-If the forecast passes USD 25 before 11 Dec: scale the dashboard to zero replicas outside evaluation sessions (Stage 9), with the owner's approval.
+If the forecast passes USD 25 before 11 Dec: scale the dashboard to zero replicas outside authorised demonstration sessions (Stage 9), with the owner's approval.
 
 ---
 
@@ -334,7 +334,7 @@ Gate 7:
 
 **Display mode.** The dashboard reads `TRIAGE_MODE` at start-up: `auditor` (default, four pages) or `research` (seven pages, with the historical cases, model comparison and methodology). It is a display configuration, not access control or data isolation. The research pages are in the image either way, and anyone who can change the app's settings can turn them on. Access to the application itself is still decided by the passphrase.
 
-To switch for the technical evaluation, and back afterwards:
+To switch for a scientific demonstration, and back afterwards:
 
 ```bash
 az containerapp update -n "$DASH_APP" -g "$RG" --set-env-vars TRIAGE_MODE=research
@@ -397,14 +397,14 @@ Gate 8:
 
 **Gate 8 result (29 Nov).** All checks above passed. Persistence after stop and start; duplicate import 7 read and 7 skipped; on fictional contract EX-002 the stale review was refused and the newer one kept. Simultaneous low-level blob appends were not tested in the cloud; they are covered by the in-memory tests only.
 
-### Stage 9. During the evaluations (technical evaluation 4 Dec; presentation 11 Dec)
+### Stage 9. During the demonstration period (December 2026)
 
 - Keep one replica per app.
-- Mode: **auditor by default** (decision S27, revised 29 Nov). For the scientific part of an evaluation, switch to research with the Stage 7 command, wait until the updated application is running and `/_stcore/health` returns 200, then log in again; switch back to auditor afterwards. Blob keeps the workspace across switches (verified on 29 Nov).
-- Mobile access was checked on 29 Nov (Android on Wi-Fi with screenshots; iPhone on mobile data, owner-reported). The demonstrations run from the owner's laptop.
+- Mode: **auditor by default** (decision S27, revised 29 Nov). To inspect the research evidence, switch to research with the Stage 7 command, wait until the updated application is running and `/_stcore/health` returns 200, then log in again; switch back to auditor afterwards. Blob keeps the workspace across switches (verified on 29 Nov).
+- Mobile access was checked on 29 Nov (Android on Wi-Fi with screenshots; iPhone on mobile data, owner-reported).
 - If cost needs cutting between sessions, with the owner's approval:
   - `az containerapp update -n "$DASH_APP" -g "$RG" --min-replicas 0`;
-  - restore with `--min-replicas 1` at least an hour before an evaluation.
+  - restore with `--min-replicas 1` at least an hour before a planned demonstration.
 - The API key and passphrase stay the same until 11 Dec, as decided.
 - Check cost every few days (Section 2). The 29 Nov billing view showed USD 0.42 in total, before the storage account existed.
 
